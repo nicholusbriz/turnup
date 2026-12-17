@@ -1,0 +1,187 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+export type PlayerTrack = {
+  _id: string;
+  title: string;
+  artist?: string;
+  bpm?: number;
+  key?: string;
+  duration?: number;
+  playUrl: string | null;
+};
+
+type PlayerContextValue = {
+  current: PlayerTrack | null;
+  isPlaying: boolean;
+  progress: number; // 0-1
+  duration: number; // seconds
+  currentTime: number; // seconds
+  play: (track: PlayerTrack) => void;
+  toggle: () => void;
+  seek: (fraction: number) => void;
+  setQueue: (tracks: PlayerTrack[]) => void;
+  next: () => void;
+  prev: () => void;
+};
+
+const PlayerContext = createContext<PlayerContextValue | null>(null);
+
+export function usePlayer() {
+  const ctx = useContext(PlayerContext);
+  if (!ctx) throw new Error("usePlayer must be used inside PlayerProvider");
+  return ctx;
+}
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const currentRef = useRef<PlayerTrack | null>(null);
+  const queueRef = useRef<PlayerTrack[]>([]);
+  const [current, setCurrent] = useState<PlayerTrack | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    const audio = new Audio();
+    audioRef.current = audio;
+
+    const onTime = () => {
+      setCurrentTime(audio.currentTime);
+      setProgress(audio.duration ? audio.currentTime / audio.duration : 0);
+    };
+    const saveDuration = () => {
+      const t = currentRef.current;
+      const d = audio.duration;
+      if (t && t.duration == null && isFinite(d) && d > 0) {
+        const secs = Math.round(d);
+        fetch(`/api/tracks/${t._id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ duration: secs }),
+        }).then(() => {
+          if (currentRef.current?._id === t._id) {
+            currentRef.current = { ...currentRef.current, duration: secs };
+          }
+        });
+        return true;
+      }
+      return false;
+    };
+    const onMeta = () => {
+      setDuration(isFinite(audio.duration) ? audio.duration : 0);
+      if (!saveDuration() && !isFinite(audio.duration)) {
+        // Force the browser to compute duration for VBR/streamed files
+        try {
+          audio.currentTime = 1e7;
+        } catch {}
+      }
+    };
+    const onDurationChange = () => {
+      setDuration(isFinite(audio.duration) ? audio.duration : 0);
+      saveDuration();
+    };
+    const onEnd = () => setIsPlaying(false);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+
+    audio.addEventListener("timeupdate", onTime);
+    audio.addEventListener("loadedmetadata", onMeta);
+    audio.addEventListener("durationchange", onDurationChange);
+    audio.addEventListener("ended", onEnd);
+    audio.addEventListener("play", onPlay);
+    audio.addEventListener("pause", onPause);
+
+    return () => {
+      audio.pause();
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("loadedmetadata", onMeta);
+      audio.removeEventListener("durationchange", onDurationChange);
+      audio.removeEventListener("ended", onEnd);
+      audio.removeEventListener("play", onPlay);
+      audio.removeEventListener("pause", onPause);
+    };
+  }, []);
+
+  const play = useCallback((track: PlayerTrack) => {
+    const audio = audioRef.current;
+    if (!audio || !track.playUrl) return;
+
+    if (currentRef.current?._id === track._id) {
+      if (audio.paused) audio.play();
+      else audio.pause();
+      return;
+    }
+
+    audio.src = track.playUrl;
+    audio.play();
+    currentRef.current = track;
+    setCurrent(track);
+    setProgress(0);
+    setCurrentTime(0);
+    setDuration(0);
+  }, []);
+
+  const toggle = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentRef.current) return;
+    if (audio.paused) audio.play();
+    else audio.pause();
+  }, []);
+
+  const setQueue = useCallback((tracks: PlayerTrack[]) => {
+    queueRef.current = tracks;
+  }, []);
+
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      const q = queueRef.current;
+      const cur = currentRef.current;
+      if (!cur) return;
+      const i = q.findIndex((t) => t._id === cur._id);
+      const target = q[i + dir];
+      if (target) play(target);
+    },
+    [play]
+  );
+
+  const next = useCallback(() => step(1), [step]);
+  const prev = useCallback(() => step(-1), [step]);
+
+  const seek = useCallback((fraction: number) => {
+    const audio = audioRef.current;
+    if (!audio || !audio.duration) return;
+    audio.currentTime = fraction * audio.duration;
+    setProgress(fraction);
+  }, []);
+
+  return (
+    <PlayerContext.Provider
+      value={{
+        current,
+        isPlaying,
+        progress,
+        duration,
+        currentTime,
+        play,
+        toggle,
+        seek,
+        setQueue,
+        next,
+        prev,
+      }}
+    >
+      {children}
+    </PlayerContext.Provider>
+  );
+}

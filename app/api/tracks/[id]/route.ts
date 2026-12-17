@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import { connectDB } from "@/lib/mongodb";
+import { Track } from "@/lib/models/track";
+import { deleteBlob } from "@/lib/azure";
+import { titleCase, upperCase, normalizeBpm } from "@/lib/format";
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function PATCH(req: NextRequest, { params }: Params) {
+  try {
+    await connectDB();
+    const { id } = await params;
+    const text = await req.text();
+    const body = text ? JSON.parse(text) : {};
+
+    const update: Record<string, unknown> = {};
+    if (body.title) update.title = titleCase(String(body.title));
+    if (body.artist !== undefined) update.artist = titleCase(String(body.artist));
+    if (body.bpm) update.bpm = normalizeBpm(Number(body.bpm));
+    if (body.key !== undefined) update.key = upperCase(String(body.key));
+    if (body.blobName !== undefined) update.blobName = body.blobName;
+    if (body.blobUrl !== undefined) update.blobUrl = body.blobUrl;
+    if (body.fileName !== undefined) update.fileName = body.fileName;
+    if (body.mimeType !== undefined) update.mimeType = body.mimeType;
+    if (body.fileSize) update.fileSize = Number(body.fileSize);
+    if (body.duration) update.duration = Number(body.duration);
+
+    const track = await Track.findByIdAndUpdate(id, update, {
+      returnDocument: "after",
+    });
+
+    if (!track) {
+      return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ track });
+  } catch (err) {
+    console.error("PATCH /api/tracks/[id] failed:", err);
+    return NextResponse.json(
+      { error: "Failed to update track" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest, { params }: Params) {
+  try {
+    await connectDB();
+    const { id } = await params;
+    const mode = new URL(req.url).searchParams.get("mode") ?? "all";
+
+    const track = await Track.findById(id);
+    if (!track) {
+      return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    }
+
+    if (track.blobName) {
+      try {
+        await deleteBlob(track.blobName);
+      } catch (err) {
+        console.error("Blob delete failed:", err);
+      }
+    }
+
+    if (mode === "all") {
+      await Track.findByIdAndDelete(id);
+    } else {
+      // "track" mode: remove the audio file, keep the details record
+      await Track.findByIdAndUpdate(id, {
+        $unset: { blobName: "", blobUrl: "", fileName: "", mimeType: "", fileSize: "", duration: "" },
+      });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /api/tracks/[id] failed:", err);
+    return NextResponse.json(
+      { error: "Failed to delete track" },
+      { status: 500 }
+    );
+  }
+}

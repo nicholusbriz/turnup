@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+:root {
+  --card: #101013;
+  --ring: #e3af35;
+  --input: rgba(255, 255, 255, 0.14);
+  --muted: #17171b;
+  --accent: #1c1c21;
+  --border: rgba(255, 255, 255, 0.08);
+  --radius: 0.875rem;
+  --chart-1: #e3af35;
+  --chart-2: #c2820a;
+  --chart-3: #7a4e05;
+  --chart-4: #3a2100;
+  --chart-5: #1c1206;
+  --popover: #17171b;
+  --primary: #e3af35;
+  --sidebar: #101013;
+  --secondary: #17171b;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --destructive: oklch(0.704 0.191 22.216);
+  --sidebar-ring: #e3af35;
+  --sidebar-accent: #1c1c21;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --card-foreground: #fafafa;
+  --sidebar-primary: #e3af35;
+  --muted-foreground: #a1a1aa;
+  --accent-foreground: #fafafa;
+  --popover-foreground: #fafafa;
+  --primary-foreground: #09090b;
+  --sidebar-foreground: #fafafa;
+  --secondary-foreground: #fafafa;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-primary-foreground: #09090b;
+}
+
+.dark {
+  --card: #101013;
+  --ring: #e3af35;
+  --input: rgba(255, 255, 255, 0.14);
+  --muted: #17171b;
+  --accent: #1c1c21;
+  --border: rgba(255, 255, 255, 0.08);
+  --radius: 0.875rem;
+  --chart-1: #e3af35;
+  --chart-2: #c2820a;
+  --chart-3: #7a4e05;
+  --chart-4: #3a2100;
+  --chart-5: #1c1206;
+  --popover: #17171b;
+  --primary: #e3af35;
+  --sidebar: #101013;
+  --secondary: #17171b;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --destructive: oklch(0.704 0.191 22.216);
+  --sidebar-ring: #e3af35;
+  --sidebar-accent: #1c1c21;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --card-foreground: #fafafa;
+  --sidebar-primary: #e3af35;
+  --muted-foreground: #a1a1aa;
+  --accent-foreground: #fafafa;
+  --popover-foreground: #fafafa;
+  --primary-foreground: #09090b;
+  --sidebar-foreground: #fafafa;
+  --secondary-foreground: #fafafa;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-primary-foreground: #09090b;
+}
+
+/* eslint-disable-next-line -- @theme is a valid Tailwind CSS v4 at-rule */
+@theme inline {
+  --color-card: var(--card);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-radius: var(--radius);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-sidebar: var(--sidebar);
+  --color-secondary: var(--secondary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-card-foreground: var(--card-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-33.333%);
+  }
+}
+
+.marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation-name: marquee;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
