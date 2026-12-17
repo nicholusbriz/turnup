@@ -55,7 +55,7 @@ export default function HomeContent() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObject(url);
+      URL.revokeObjectURL(url);
     } catch {
       console.error("Download failed");
     }
