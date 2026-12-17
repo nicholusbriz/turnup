@@ -60,7 +60,7 @@ export default function SiteShell() {
           />
           <div className="flex flex-col leading-tight">
             <span className="text-xl font-bold tracking-tight">
-              ATBRIZ AJ
+              ATBRIZ DJ
             </span>
             <span className="text-xs font-medium uppercase tracking-[0.25em] text-primary">
               FOMO Vibes
