@@ -361,16 +361,16 @@ export default function PlaylistsContent() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-8 sm:px-10">
       {/* Header Navigation */}
-      <div className="flex items-center gap-2 border-b border-border pb-4">
+      <div className="flex items-center gap-2 border-b border-border/50 pb-4 mb-6">
         <button
           onClick={() => {
             setSelectedId(null);
             setShowCreateForm(false);
           }}
-          className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+          className={`shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition-all duration-200 ${
             !selectedId
               ? "bg-primary text-primary-foreground"
-              : "bg-muted text-foreground hover:bg-accent"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
           Create
@@ -384,10 +384,10 @@ export default function PlaylistsContent() {
                   openPlaylist(p._id, p.name);
                   setShowCreateForm(false);
                 }}
-                className={`shrink-0 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                className={`shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition-all duration-200 ${
                   selectedId === p._id
                     ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-foreground hover:bg-accent"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 }`}
               >
                 {p.name}
@@ -398,17 +398,21 @@ export default function PlaylistsContent() {
       </div>
 
       {/* Search Input */}
-      <div className="mt-4 flex items-center gap-2">
+      <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input
           value={detailQuery}
           onChange={(e) => setDetailQuery(e.target.value)}
           placeholder="Search all tracks..."
-          className="min-w-0 flex-1 rounded-xl border border-border bg-muted px-3 py-1.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/60"
+          className="min-w-0 flex-1 bg-transparent border-none outline-none text-sm placeholder:text-muted-foreground/60"
         />
         {listSearchResults && (
           <button
             onClick={() => setDetailQuery("")}
-            className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
           >
             Clear
           </button>
@@ -539,28 +543,50 @@ export default function PlaylistsContent() {
             <div className="mt-8">
               <h2 className="text-lg font-bold tracking-tight mb-4">Your Playlists</h2>
               {playlists.length === 0 && !isLoading && (
-                <p className="text-sm text-muted-foreground">
-                  No playlists yet. Click "Create" above to create your first playlist.
-                </p>
+                <div className="flex flex-col items-center gap-4 text-center px-4 mt-12">
+                  <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center">
+                    <svg viewBox="0 0 24 24" className="h-8 w-8 text-muted-foreground/50" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 18V5l12-2v13" />
+                      <circle cx="6" cy="18" r="3" />
+                      <circle cx="18" cy="16" r="3" />
+                    </svg>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    No playlists yet. Click "Create" above to create your first playlist.
+                  </p>
+                </div>
               )}
               {playlists.length > 0 && (
-                <ul className="space-y-1">
+                <ul className="space-y-2">
                   {playlists.map((p) => (
                     <li
                       key={p._id}
-                      className="group flex items-center gap-2 px-2 py-3"
+                      className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                        activeId === p._id ? "bg-primary/5 ring-1 ring-primary/20" : "hover:bg-accent/30"
+                      }`}
                     >
                       <button
                         onClick={() => openPlaylist(p._id, p.name)}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent"
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
                       >
-                        <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M9 18V5l12-2v13" />
-                          <circle cx="6" cy="18" r="3" />
-                          <circle cx="18" cy="16" r="3" />
-                        </svg>
+                        <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
+                          activeId === p._id ? "bg-primary/20" : "bg-muted/50"
+                        }`}>
+                          <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M9 18V5l12-2v13" />
+                            <circle cx="6" cy="18" r="3" />
+                            <circle cx="18" cy="16" r="3" />
+                          </svg>
+                        </div>
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-sm font-medium leading-tight text-foreground">{p.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium leading-tight text-foreground">{p.name}</span>
+                            {activeId === p._id && (
+                              <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                                Active
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs text-muted-foreground">
                             {p.trackCount} track{p.trackCount === 1 ? "" : "s"}
                           </span>
@@ -568,7 +594,7 @@ export default function PlaylistsContent() {
                       </button>
                       <button
                         onClick={() => markActive(p._id, p.name)}
-                        className={`hidden sm:shrink-0 sm:rounded-lg sm:px-2 sm:py-1.5 sm:text-xs sm:font-medium transition-colors ${
+                        className={`hidden sm:shrink-0 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs sm:font-medium transition-all duration-200 ${
                           activeId === p._id
                             ? "bg-primary/15 text-primary"
                             : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -580,7 +606,7 @@ export default function PlaylistsContent() {
                         <button
                           onClick={() => setMenuId(menuId === p._id ? null : p._id)}
                           aria-label="Playlist options"
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground hover:scale-110"
                         >
                           <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                             <circle cx="12" cy="5" r="1.6" />
@@ -592,6 +618,15 @@ export default function PlaylistsContent() {
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setMenuId(null)} />
                             <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg">
+                              <button
+                                onClick={() => {
+                                  setMenuId(null);
+                                  markActive(p._id, p.name);
+                                }}
+                                className="flex w-full px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
+                              >
+                                {activeId === p._id ? "Remove active" : "Make active"}
+                              </button>
                               <button
                                 onClick={() => {
                                   setMenuId(null);

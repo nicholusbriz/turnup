@@ -176,11 +176,13 @@ export default function UploadContent({
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-      <h1 className="text-3xl font-bold tracking-tight">Upload Music</h1>
-      <p className="mt-2 text-muted-foreground">
-        Drop a track, add the title, artist, BPM and key — it&apos;ll be stored
-        in Azure with its details in your library.
-      </p>
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold tracking-tight">Upload Music</h1>
+        <p className="mt-2 text-muted-foreground">
+          Drop a track, add the title, artist, BPM and key — it&apos;ll be stored
+          in Azure with its details in your library.
+        </p>
+      </div>
 
       {/* Drop zone */}
       <div
@@ -195,36 +197,40 @@ export default function UploadContent({
           pickFile(e.dataTransfer.files?.[0]);
         }}
         onClick={() => inputRef.current?.click()}
-        className={`mt-10 flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors ${
+        className={`mt-4 flex cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed px-6 py-16 text-center transition-all duration-200 ${
           dragOver
             ? "border-primary bg-primary/5"
             : "border-border bg-card hover:border-primary/50"
         }`}
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          className="h-10 w-10 text-primary"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z"
-          />
-        </svg>
+        <div className={`h-16 w-16 rounded-full flex items-center justify-center ${
+          dragOver ? "bg-primary/20" : "bg-muted/50"
+        }`}>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className="h-8 w-8 text-primary"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z"
+            />
+          </svg>
+        </div>
         {file ? (
           <>
-            <span className="font-medium">{file.name}</span>
+            <span className="font-medium text-lg">{file.name}</span>
             <span className="text-sm text-muted-foreground">
               {(file.size / 1024 / 1024).toFixed(1)} MB — click to change
             </span>
           </>
         ) : (
           <>
-            <span className="font-medium">Drag & drop audio here</span>
+            <span className="font-medium text-lg">Drag & drop audio here</span>
             <span className="text-sm text-muted-foreground">
               or click to browse — MP3, WAV, FLAC
             </span>
@@ -280,13 +286,11 @@ export default function UploadContent({
 
       {/* Status + submit */}
       {message && (
-        <p
-          className={`mt-6 text-sm ${
-            status === "error" ? "text-red-400" : "text-primary"
-          }`}
-        >
+        <div className={`mt-6 rounded-xl px-4 py-3 text-sm ${
+          status === "error" ? "bg-red-500/10 text-red-400" : "bg-primary/10 text-primary"
+        }`}>
           {message}
-        </p>
+        </div>
       )}
       {status === "done" && (
         <button
@@ -298,7 +302,7 @@ export default function UploadContent({
             setAttachTrackId(null);
             if (inputRef.current) inputRef.current.value = "";
           }}
-          className="mt-4 flex h-12 w-full items-center justify-center rounded-full border border-border font-medium text-foreground transition-colors hover:bg-accent sm:w-64"
+          className="mt-6 flex h-12 w-full items-center justify-center rounded-xl border border-border font-medium text-foreground transition-all duration-200 hover:bg-accent hover:scale-[1.02] sm:w-64"
         >
           Upload Another Track
         </button>
@@ -306,7 +310,7 @@ export default function UploadContent({
       <button
         onClick={handleSubmit}
         disabled={busy || !file}
-        className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-primary font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:w-64"
+        className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-primary to-primary/80 font-medium text-primary-foreground transition-all duration-200 hover:scale-[1.02] hover:shadow-lg hover:shadow-primary/25 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100 sm:w-64"
       >
         {busy ? (status === "uploading" ? "Uploading..." : "Saving...") : "Upload & Save"}
       </button>
@@ -315,7 +319,7 @@ export default function UploadContent({
 }
 
 const inputCls =
-  "w-full rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary/60";
+  "w-full rounded-xl border border-border/50 bg-muted/50 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all duration-200 focus:border-primary/60 focus:bg-muted";
 
 function Field({
   label,
@@ -325,8 +329,8 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">
-      {label}
+    <label className="flex flex-col gap-2 text-sm font-medium">
+      <span className="text-foreground/90">{label}</span>
       {children}
     </label>
   );

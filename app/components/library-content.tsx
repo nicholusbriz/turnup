@@ -174,16 +174,29 @@ export default function LibraryContent() {
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-8 sm:px-10">
-      <div className="flex items-center gap-2">
-        <span className="shrink-0 text-sm font-medium text-muted-foreground">
-          {isLoading ? "..." : `${filtered?.length ?? tracks?.length ?? 0} tracks`}
-        </span>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight">Library</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          {activePlaylist ? (
+            <span className="text-primary">Active: {activePlaylist.name}</span>
+          ) : (
+            "No active playlist selected"
+          )}
+        </p>
+      </div>
+
+      <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search..."
-          className="min-w-0 flex-1 rounded-xl border border-border bg-muted px-3 py-1.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/60 sm:max-w-56"
+          placeholder="Search by title, artist, BPM, or key..."
+          className="min-w-0 flex-1 bg-transparent border-none outline-none text-sm placeholder:text-muted-foreground/60"
         />
+        <div className="w-px h-5 bg-border"></div>
         <select
           value={control}
           onChange={(e) => {
@@ -193,7 +206,7 @@ export default function LibraryContent() {
             else if (v === "view:all") setViewFilter("all");
             else setSort(v);
           }}
-          className="shrink-0 rounded-xl border border-border bg-muted px-3 py-1.5 text-sm outline-none focus:border-primary/60"
+          className="bg-transparent border-none outline-none text-sm text-muted-foreground cursor-pointer"
         >
           <optgroup label="View">
             <option value="view:unassigned">Not in playlist</option>
@@ -207,22 +220,33 @@ export default function LibraryContent() {
             ))}
           </optgroup>
         </select>
+        <div className="w-px h-5 bg-border"></div>
+        <span className="text-xs text-muted-foreground">
+          {isLoading ? "..." : `${filtered?.length ?? tracks?.length ?? 0} tracks`}
+        </span>
         <button
           onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-          className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+          className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
             selectMode
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-muted text-foreground hover:border-primary/50"
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground"
           }`}
         >
-          Select
+          {selectMode ? "Done" : "Select"}
         </button>
       </div>
 
       {(error || isError) && <p className="mt-8 text-sm text-red-400">{error || "Could not load your library."}</p>}
 
       {filtered && filtered.length === 0 && !error && !isError && (
-        <div className="mt-16 flex flex-col items-center gap-3 text-center">
+        <div className="mt-20 flex flex-col items-center gap-4 text-center px-4">
+          <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center">
+            <svg viewBox="0 0 24 24" className="h-8 w-8 text-muted-foreground/50" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+          </div>
           <p className="text-lg font-medium">
             {q
               ? "No tracks match your search"
@@ -230,7 +254,7 @@ export default function LibraryContent() {
                 ? "No unassigned tracks"
                 : "No tracks yet"}
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-w-sm">
             {q
               ? "Try a different title, artist, BPM or key."
               : tracks && tracks.length > 0
@@ -240,7 +264,7 @@ export default function LibraryContent() {
         </div>
       )}
 
-      <ul className="mt-4 space-y-0.5">
+      <ul className="mt-6 space-y-1">
         {filtered?.map((track) => {
           const isPlaying = current?._id === track._id && playerPlaying;
           const hasSong = !!track.playUrl;
@@ -250,9 +274,9 @@ export default function LibraryContent() {
             <li
               key={track._id}
               onClick={selectMode ? () => toggleSelect(track._id) : undefined}
-              className={`flex items-center gap-1 px-1 py-1 text-[13px] ${
-                selectMode ? "cursor-pointer rounded-lg" : ""
-              } ${isSelected ? "bg-primary/10" : ""}`}
+              className={`group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${
+                selectMode ? "cursor-pointer hover:bg-accent/50" : "hover:bg-accent/30"
+              } ${isSelected ? "bg-primary/10 ring-1 ring-primary/30" : ""} ${isPlaying ? "bg-primary/5" : ""}`}
             >
               {selectMode && (
                 <span
@@ -269,27 +293,31 @@ export default function LibraryContent() {
                   )}
                 </span>
               )}
-              <span className="w-9 shrink-0 text-muted-foreground">
-                {track.bpm ?? ""}
-              </span>
-              <span className="w-7 shrink-0 text-muted-foreground">
-                {track.key || ""}
-              </span>
-              <TrackInfo
-                title={track.title}
-                artist={track.artist}
-                className="flex-[2]"
-              />
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <div className="flex shrink-0 items-center gap-2 w-16">
+                  <span className="text-xs font-mono text-muted-foreground/80 w-8">
+                    {track.bpm ?? "--"}
+                  </span>
+                  <span className="text-xs font-medium text-muted-foreground/80 w-6">
+                    {track.key || "--"}
+                  </span>
+                </div>
+                <TrackInfo
+                  title={track.title}
+                  artist={track.artist}
+                  className="flex-1"
+                />
+              </div>
 
               <div
-                className="relative ml-auto flex shrink-0 items-center"
+                className="relative flex shrink-0 items-center gap-1"
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
                   onClick={() => downloadTrack(track)}
                   disabled={!hasSong}
                   aria-label="Download track"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground disabled:opacity-30 hover:scale-110"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
@@ -300,7 +328,11 @@ export default function LibraryContent() {
                   onClick={() => play(track)}
                   disabled={!hasSong}
                   aria-label={isPlaying ? "Pause" : "Play"}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-foreground transition-colors hover:bg-accent disabled:opacity-30"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-all duration-200 hover:scale-110 disabled:opacity-30 ${
+                    isPlaying
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-foreground hover:bg-accent"
+                  }`}
                 >
                   {isPlaying ? (
                     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
@@ -317,7 +349,7 @@ export default function LibraryContent() {
                 <button
                   onClick={() => (menuOpen ? closeMenu() : setMenuId(track._id))}
                   aria-label="Track options"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground hover:scale-110"
                 >
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                     <circle cx="12" cy="5" r="1.6" />

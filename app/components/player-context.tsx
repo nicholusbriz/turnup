@@ -94,6 +94,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const onEnd = () => setIsPlaying(false);
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
+    const onError = (e: Event) => {
+      const audioEl = e.target as HTMLAudioElement;
+      console.error("Audio playback error:", {
+        error: audioEl.error?.code,
+        message: audioEl.error?.message,
+        src: audioEl.src,
+        networkState: audioEl.networkState,
+        readyState: audioEl.readyState,
+      });
+    };
 
     audio.addEventListener("timeupdate", onTime);
     audio.addEventListener("loadedmetadata", onMeta);
@@ -101,6 +111,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("ended", onEnd);
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
+    audio.addEventListener("error", onError);
 
     return () => {
       audio.pause();
@@ -110,6 +121,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener("ended", onEnd);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("error", onError);
     };
   }, []);
 
