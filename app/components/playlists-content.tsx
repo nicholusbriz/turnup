@@ -34,7 +34,6 @@ export default function PlaylistsContent() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [detailQuery, setDetailQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<Track[] | null>(null);
   const [error, setError] = useState("");
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
   const queryClient = useQueryClient();
@@ -681,7 +680,9 @@ export default function PlaylistsContent() {
               {(() => {
                 const searchQuery = detailQuery.trim().toLowerCase();
                 
-                if (searchQuery && searchResults === null) {
+                // Compute search results on the fly
+                let searchResults: Track[] | null = null;
+                if (searchQuery) {
                   const matchedTracks = allTracks.filter((t) =>
                     t.title.toLowerCase().includes(searchQuery) ||
                     (t.artist ?? "").toLowerCase().includes(searchQuery) ||
@@ -702,11 +703,7 @@ export default function PlaylistsContent() {
                     }
                   });
                   
-                  setSearchResults(allResults);
-                }
-                
-                if (!searchQuery && searchResults !== null) {
-                  setSearchResults(null);
+                  searchResults = allResults;
                 }
                 
                 const tracksToDisplay = searchResults ?? tracks ?? [];
@@ -729,11 +726,10 @@ export default function PlaylistsContent() {
                         placeholder={linkMode ? "Search tracks to link..." : "Search in playlist..."}
                         className="min-w-0 flex-1 rounded-xl border border-border bg-muted px-3 py-1.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/60 sm:max-w-64"
                       />
-                      {searchResults && (
+                      {detailQuery && (
                         <button
                           onClick={() => {
                             setDetailQuery("");
-                            setSearchResults(null);
                           }}
                           className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
@@ -762,12 +758,12 @@ export default function PlaylistsContent() {
                             Group {["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"][groupIndex] || groupIndex + 1}
                             <span className="text-muted-foreground font-normal">({group.length} tracks)</span>
                           </div>
-                          {group.map((track) => renderTrackItem(track, true, groupIndex))}
+                          {group.map((track) => renderTrackItem(track, true, groupIndex, searchResults))}
                         </li>
                       ))}
 
                       {/* Ungrouped */}
-                      {ungrouped.map((track) => renderTrackItem(track, false))}
+                      {ungrouped.map((track) => renderTrackItem(track, false, undefined, searchResults))}
                     </ul>
 
                     {/* Select Mode Bar */}
@@ -845,7 +841,7 @@ export default function PlaylistsContent() {
   );
 
   // Helper function to render track items
-  function renderTrackItem(track: Track, isGrouped: boolean, groupIndex?: number) {
+  function renderTrackItem(track: Track, isGrouped: boolean, groupIndex?: number, searchResults?: Track[] | null) {
     const isPlaying = current?._id === track._id && playerPlaying;
     const menuOpen = menuId === track._id;
     const isLinkSel = linkSel.has(track._id);
@@ -853,10 +849,10 @@ export default function PlaylistsContent() {
     const hasLinks = (track.linkedIds?.length ?? 0) > 0;
     const linkedToSelected = linkSel.size > 1 && [...linkSel].some((selId) => selId !== track._id && track.linkedIds?.includes(selId));
     const isPinnedBySearch = linkMode && isLinkSel && detailQuery.trim() && !matchesSearch(track);
-    const isLinkedToSearchResult = searchResults !== null && searchResults.some((sr) => 
+    const isLinkedToSearchResult = searchResults && searchResults.some((sr) =>
       sr._id !== track._id && (track.linkedIds?.includes(sr._id) || sr.linkedIds?.includes(track._id))
     );
-    const isSearchMatch = searchResults !== null && searchResults.find((sr) => sr._id === track._id) && matchesSearch(track);
+    const isSearchMatch = searchResults && searchResults.find((sr) => sr._id === track._id) && matchesSearch(track);
 
     return (
       <div

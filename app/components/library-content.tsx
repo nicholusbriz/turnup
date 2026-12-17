@@ -141,6 +141,16 @@ export default function LibraryContent() {
     });
   };
 
+  const selectAll = () => {
+    if (filtered) {
+      setSelected(new Set(filtered.map((t) => t._id)));
+    }
+  };
+
+  const deselectAll = () => {
+    setSelected(new Set());
+  };
+
   const addToPlaylistBulk = async (playlistId: string) => {
     const ids = [...selected];
     if (ids.length === 0) return;
@@ -429,6 +439,23 @@ export default function LibraryContent() {
 
       {selectMode && (
         <div className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-xl">
+          <button
+            onClick={selected.size === filtered?.length ? deselectAll : selectAll}
+            className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            {selected.size === filtered?.length ? (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M8 12h8" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M9 12l2 2 4-4" />
+              </svg>
+            )}
+            {selected.size === filtered?.length ? "Deselect All" : "Select All"}
+          </button>
           <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-sm font-semibold text-primary">
             {selected.size} selected
           </span>
@@ -445,7 +472,7 @@ export default function LibraryContent() {
             onClick={exitSelectMode}
             className="rounded-lg border border-border px-4 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
-            Clear
+            Done
           </button>
         </div>
       )}
