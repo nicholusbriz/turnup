@@ -212,6 +212,16 @@ export default function PlaylistsContent() {
     });
   };
 
+  const selectAll = () => {
+    if (tracks) {
+      setSelected(new Set(tracks.map((t) => t._id)));
+    }
+  };
+
+  const deselectAll = () => {
+    setSelected(new Set());
+  };
+
   const downloadSelected = async () => {
     const ids = [...selected];
     if (ids.length === 0) return;
@@ -334,27 +344,21 @@ export default function PlaylistsContent() {
 
   // Unified layout with header navigation
   const listSearchQuery = detailQuery.trim().toLowerCase();
-  const listSearchResults = listSearchQuery 
-    ? allTracks.filter((t) =>
+
+  // Get all tracks from all playlists
+  const allPlaylistTrackIds = new Set<string>();
+  playlists.forEach((p) => {
+    p.trackIds?.forEach((id) => allPlaylistTrackIds.add(id));
+  });
+  const allPlaylistTracks = allTracks.filter((t) => allPlaylistTrackIds.has(t._id));
+
+  const listSearchResults = listSearchQuery
+    ? allPlaylistTracks.filter((t) =>
         t.title.toLowerCase().includes(listSearchQuery) ||
         (t.artist ?? "").toLowerCase().includes(listSearchQuery) ||
         (t.bpm != null && String(t.bpm).includes(listSearchQuery)) ||
         (t.key ?? "").toLowerCase().includes(listSearchQuery)
       )
-    : null;
-  
-  const listSearchWithLinked = listSearchResults 
-    ? (() => {
-        const matchedIds = new Set(listSearchResults.map((t) => t._id));
-        const linkedIds = new Set<string>();
-        listSearchResults.forEach((track) => {
-          track.linkedIds?.forEach((id) => {
-            if (!matchedIds.has(id)) linkedIds.add(id);
-          });
-        });
-        const linkedTracks = allTracks.filter((t) => linkedIds.has(t._id));
-        return [...listSearchResults, ...linkedTracks];
-      })()
     : null;
 
   return (
@@ -396,27 +400,27 @@ export default function PlaylistsContent() {
         </div>
       </div>
 
-      {/* Search Input */}
-      <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
-        <svg viewBox="0 0 24 24" className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
-        <input
-          value={detailQuery}
-          onChange={(e) => setDetailQuery(e.target.value)}
-          placeholder="Search all tracks..."
-          className="min-w-0 flex-1 bg-transparent border-none outline-none text-sm placeholder:text-muted-foreground/60"
-        />
-        {listSearchResults && (
-          <button
-            onClick={() => setDetailQuery("")}
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          >
-            Clear
-          </button>
-        )}
-        {!selectedId && (
+      {/* Search Input - Only on Create view */}
+      {!selectedId && (
+        <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            value={detailQuery}
+            onChange={(e) => setDetailQuery(e.target.value)}
+            placeholder="Search all tracks from all playlists..."
+            className="min-w-0 flex-1 bg-transparent border-none outline-none text-sm placeholder:text-muted-foreground/60"
+          />
+          {listSearchResults && (
+            <button
+              onClick={() => setDetailQuery("")}
+              className="shrink-0 rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+            >
+              Clear
+            </button>
+          )}
           <>
             {showCreateForm ? (
               <>
@@ -450,28 +454,23 @@ export default function PlaylistsContent() {
               </button>
             )}
           </>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Search Results */}
-      {listSearchWithLinked && listSearchWithLinked.length > 0 && (
+      {/* Search Results - Only on Create view */}
+      {!selectedId && listSearchResults && listSearchResults.length > 0 && (
         <div className="mt-4">
           <h3 className="text-sm font-semibold text-muted-foreground mb-2">
-            Search Results ({listSearchWithLinked.length} tracks)
+            Search Results ({listSearchResults.length} tracks)
           </h3>
           <ul className="space-y-0.5">
-            {listSearchWithLinked.map((track) => {
-              const isMatch = listSearchResults?.find((sr) => sr._id === track._id);
-              const isLinked = !isMatch;
-              const hasLinks = (track.linkedIds?.length ?? 0) > 0;
+            {listSearchResults.map((track) => {
               const isPlaying = current?._id === track._id && playerPlaying;
-              
+
               return (
                 <li
                   key={track._id}
-                  className={`flex items-center gap-1 px-1 py-1 text-[13px] rounded-lg ${
-                    isLinked ? "bg-blue-500/5" : ""
-                  }`}
+                  className="flex items-center gap-1 px-1 py-1 text-[13px] rounded-lg hover:bg-accent/30"
                 >
                   <span className="w-9 shrink-0 text-muted-foreground">{track.bpm ?? ""}</span>
                   <span className="w-7 shrink-0 text-muted-foreground">{track.key || ""}</span>
@@ -480,18 +479,6 @@ export default function PlaylistsContent() {
                     artist={track.artist}
                     className="flex-[2]"
                   />
-                  {isLinked && (
-                    <span className="shrink-0 rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-medium text-blue-400">
-                      Linked
-                    </span>
-                  )}
-                  {hasLinks && (
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <title>Linked tracks</title>
-                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                    </svg>
-                  )}
                   <div className="relative ml-auto flex shrink-0 items-center">
                     <button
                       onClick={() => downloadTrack(track)}
@@ -528,124 +515,124 @@ export default function PlaylistsContent() {
         </div>
       )}
 
-      {listSearchResults && listSearchResults.length === 0 && (
+      {!selectedId && listSearchResults && listSearchResults.length === 0 && (
         <p className="mt-8 text-center text-sm text-muted-foreground">
           No tracks found matching your search.
         </p>
       )}
 
       {/* Main Content Area */}
-      {!listSearchQuery && (
-        <>
-          {!selectedId ? (
-            // Create Playlist View
-            <div className="mt-8">
-              <h2 className="text-lg font-bold tracking-tight mb-4">Your Playlists</h2>
-              {playlists.length === 0 && !isLoading && (
-                <div className="flex flex-col items-center gap-4 text-center px-4 mt-12">
-                  <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center">
-                    <svg viewBox="0 0 24 24" className="h-8 w-8 text-muted-foreground/50" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 18V5l12-2v13" />
-                      <circle cx="6" cy="18" r="3" />
-                      <circle cx="18" cy="16" r="3" />
-                    </svg>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    No playlists yet. Click "Create" above to create your first playlist.
-                  </p>
-                </div>
-              )}
-              {playlists.length > 0 && (
-                <ul className="space-y-2">
-                  {playlists.map((p) => (
-                    <li
-                      key={p._id}
-                      className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
-                        activeId === p._id ? "bg-primary/5 ring-1 ring-primary/20" : "hover:bg-accent/30"
-                      }`}
-                    >
-                      <button
-                        onClick={() => openPlaylist(p._id, p.name)}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                      >
-                        <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
-                          activeId === p._id ? "bg-primary/20" : "bg-muted/50"
-                        }`}>
-                          <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M9 18V5l12-2v13" />
-                            <circle cx="6" cy="18" r="3" />
-                            <circle cx="18" cy="16" r="3" />
-                          </svg>
-                        </div>
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-medium leading-tight text-foreground">{p.name}</span>
-                            {activeId === p._id && (
-                              <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground">
-                            {p.trackCount} track{p.trackCount === 1 ? "" : "s"}
+      {!selectedId && !listSearchQuery ? (
+        // Create Playlist View
+        <div className="mt-8">
+          <h2 className="text-lg font-bold tracking-tight mb-4">Your Playlists</h2>
+          {playlists.length === 0 && !isLoading && (
+            <div className="flex flex-col items-center gap-4 text-center px-4 mt-12">
+              <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center">
+                <svg viewBox="0 0 24 24" className="h-8 w-8 text-muted-foreground/50" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                No playlists yet. Click "Create" above to create your first playlist.
+              </p>
+            </div>
+          )}
+          {playlists.length > 0 && (
+            <ul className="space-y-2">
+              {playlists.map((p) => (
+                <li
+                  key={p._id}
+                  className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
+                    activeId === p._id ? "bg-primary/5 ring-1 ring-primary/20" : "hover:bg-accent/30"
+                  }`}
+                >
+                  <button
+                    onClick={() => openPlaylist(p._id, p.name)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  >
+                    <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
+                      activeId === p._id ? "bg-primary/20" : "bg-muted/50"
+                    }`}>
+                      <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 18V5l12-2v13" />
+                        <circle cx="6" cy="18" r="3" />
+                        <circle cx="18" cy="16" r="3" />
+                      </svg>
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium leading-tight text-foreground">{p.name}</span>
+                        {activeId === p._id && (
+                          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                            Active
                           </span>
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => markActive(p._id, p.name)}
-                        className={`hidden sm:shrink-0 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs sm:font-medium transition-all duration-200 ${
-                          activeId === p._id
-                            ? "bg-primary/15 text-primary"
-                            : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                        }`}
-                      >
-                        {activeId === p._id ? "Active" : "Make active"}
-                      </button>
-                      <div className="relative shrink-0">
-                        <button
-                          onClick={() => setMenuId(menuId === p._id ? null : p._id)}
-                          aria-label="Playlist options"
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground hover:scale-110"
-                        >
-                          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-                            <circle cx="12" cy="5" r="1.6" />
-                            <circle cx="12" cy="12" r="1.6" />
-                            <circle cx="12" cy="19" r="1.6" />
-                          </svg>
-                        </button>
-                        {menuId === p._id && (
-                          <>
-                            <div className="fixed inset-0 z-40" onClick={() => setMenuId(null)} />
-                            <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg">
-                              <button
-                                onClick={() => {
-                                  setMenuId(null);
-                                  markActive(p._id, p.name);
-                                }}
-                                className="flex w-full px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
-                              >
-                                {activeId === p._id ? "Remove active" : "Make active"}
-                              </button>
-                              <button
-                                onClick={() => {
-                                  setMenuId(null);
-                                  setConfirmTarget({ id: p._id, name: p.name });
-                                }}
-                                className="flex w-full px-4 py-2 text-left text-sm text-red-400 transition-colors hover:bg-accent"
-                              >
-                                Delete playlist
-                              </button>
-                            </div>
-                          </>
                         )}
                       </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : selectedId && detail ? (
-            // Selected Playlist Content
+                      <span className="text-xs text-muted-foreground">
+                        {p.trackCount} track{p.trackCount === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => markActive(p._id, p.name)}
+                    className={`hidden sm:shrink-0 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs sm:font-medium transition-all duration-200 ${
+                      activeId === p._id
+                        ? "bg-primary/15 text-primary"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                    }`}
+                  >
+                    {activeId === p._id ? "Active" : "Make active"}
+                  </button>
+                  <div className="relative shrink-0">
+                    <button
+                      onClick={() => setMenuId(menuId === p._id ? null : p._id)}
+                      aria-label="Playlist options"
+                      className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground hover:scale-110"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                        <circle cx="12" cy="5" r="1.6" />
+                        <circle cx="12" cy="12" r="1.6" />
+                        <circle cx="12" cy="19" r="1.6" />
+                      </svg>
+                    </button>
+                    {menuId === p._id && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setMenuId(null)} />
+                        <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 shadow-lg">
+                          <button
+                            onClick={() => {
+                              setMenuId(null);
+                              markActive(p._id, p.name);
+                            }}
+                            className="flex w-full px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
+                          >
+                            {activeId === p._id ? "Remove active" : "Make active"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setMenuId(null);
+                              setConfirmTarget({ id: p._id, name: p.name });
+                            }}
+                            className="flex w-full px-4 py-2 text-left text-sm text-red-400 transition-colors hover:bg-accent"
+                          >
+                            Delete playlist
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        // Selected Playlist Content
+        <>
+          {detail ? (
             <>
               <div className="mt-4 flex items-center gap-3">
                 <h1 className="text-lg font-bold tracking-tight">{detail.playlist.name}</h1>
@@ -679,40 +666,47 @@ export default function PlaylistsContent() {
               {/* Playlist tracks rendering */}
               {(() => {
                 const searchQuery = detailQuery.trim().toLowerCase();
-                
-                // Compute search results on the fly
+
+                // Compute search results on the fly - search within playlist tracks
                 let searchResults: Track[] | null = null;
-                if (searchQuery) {
-                  const matchedTracks = allTracks.filter((t) =>
+                if (searchQuery && tracks) {
+                  const matchedTracks = tracks.filter((t) =>
                     t.title.toLowerCase().includes(searchQuery) ||
                     (t.artist ?? "").toLowerCase().includes(searchQuery) ||
                     (t.bpm != null && String(t.bpm).includes(searchQuery)) ||
                     (t.key ?? "").toLowerCase().includes(searchQuery)
                   );
-                  
+
                   const linkedTrackIds = new Set<string>();
                   matchedTracks.forEach((track) => {
                     track.linkedIds?.forEach((id) => linkedTrackIds.add(id));
                   });
-                  
+
                   const allResults = [...matchedTracks];
                   linkedTrackIds.forEach((id) => {
-                    const linkedTrack = allTracks.find((t) => t._id === id);
+                    const linkedTrack = allResults.find((t) => t._id === id);
                     if (linkedTrack && !matchedTracks.find((t) => t._id === id)) {
                       allResults.push(linkedTrack);
                     }
                   });
-                  
+
                   searchResults = allResults;
                 }
-                
-                const tracksToDisplay = searchResults ?? tracks ?? [];
-                
+
+                // In link mode with search, show selected + matching tracks
+                // In link mode without search, show all tracks
+                // Not in link mode, show based on search or default filter
+                const tracksToDisplay = linkMode ? [...tracks] : (searchResults ?? tracks ?? []);
+
                 const visibleTracks = tracksToDisplay.filter(
-                  (t) =>
-                    (linkMode && linkSel.has(t._id)) ||
-                    searchResults !== null ||
-                    matchesSearch(t)
+                  (t) => {
+                    // In link mode, show selected tracks OR tracks matching search
+                    if (linkMode) {
+                      return linkSel.has(t._id) || !searchQuery || (searchResults && searchResults.some((sr) => sr._id === t._id));
+                    }
+                    // Not in link mode, show based on search or default filter
+                    return searchResults !== null || matchesSearch(t);
+                  }
                 );
 
                 const { groups, ungrouped } = visibleTracks ? getGroupedAndSortedTracks(visibleTracks) : { groups: [], ungrouped: [] };
@@ -769,6 +763,23 @@ export default function PlaylistsContent() {
                     {/* Select Mode Bar */}
                     {selectMode && (
                       <div className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-xl">
+                        <button
+                          onClick={selected.size === tracks?.length ? deselectAll : selectAll}
+                          className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        >
+                          {selected.size === tracks?.length ? (
+                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="3" y="3" width="18" height="18" rx="2" />
+                              <path d="M8 12h8" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="3" y="3" width="18" height="18" rx="2" />
+                              <path d="M9 12l2 2 4-4" />
+                            </svg>
+                          )}
+                          {selected.size === tracks?.length ? "Deselect All" : "Select All"}
+                        </button>
                         <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-sm font-semibold text-primary">
                           {selected.size} selected
                         </span>
@@ -835,7 +846,6 @@ export default function PlaylistsContent() {
           ) : null}
         </>
       )}
-
       {confirmDialog}
     </main>
   );
