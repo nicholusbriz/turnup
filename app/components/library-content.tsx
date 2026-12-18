@@ -38,8 +38,7 @@ export default function LibraryContent() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [viewFilter, setViewFilter] = useState<"unassigned" | "all">("unassigned");
-  const [control, setControl] = useState("view:unassigned");
+  const [control, setControl] = useState<string>("-createdAt");
   const [activePlaylist, setActivePlaylist] = useState<{ id: string; name: string } | null>(null);
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
   const queryClient = useQueryClient();
@@ -76,8 +75,10 @@ export default function LibraryContent() {
     if (tracks) setQueue(tracks.filter((t) => t.playUrl));
   }, [tracks, setQueue]);
 
-  const refresh = () =>
+  const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["tracks"] });
+    queryClient.invalidateQueries({ queryKey: ["playlists"] });
+  };
 
   const refreshPlaylists = () => {
     queryClient.invalidateQueries({ queryKey: ["playlists"] });
@@ -177,22 +178,16 @@ export default function LibraryContent() {
       (t.bpm != null && String(t.bpm).includes(q)) ||
       (t.key ?? "").toLowerCase().includes(q);
     if (!matchesQuery) return false;
-    if (q) return true; // search always returns all tracks
-    if (viewFilter === "unassigned") return !assignedIds.has(t._id);
-    return true;
+    // Only show tracks not in any playlist
+    return !assignedIds.has(t._id);
   });
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-8 sm:px-10">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Library</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {activePlaylist ? (
-            <span className="text-primary">Active: {activePlaylist.name}</span>
-          ) : (
-            "No active playlist selected"
-          )}
-        </p>
+      <div className="mb-6 flex items-center gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">
+          Active playlist: {activePlaylist?.name || "None"}
+        </h1>
       </div>
 
       <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
@@ -210,25 +205,16 @@ export default function LibraryContent() {
         <select
           value={control}
           onChange={(e) => {
-            const v = e.target.value;
-            setControl(v);
-            if (v === "view:unassigned") setViewFilter("unassigned");
-            else if (v === "view:all") setViewFilter("all");
-            else setSort(v);
+            setControl(e.target.value);
+            setSort(e.target.value);
           }}
           className="bg-transparent border-none outline-none text-sm text-muted-foreground cursor-pointer"
         >
-          <optgroup label="View">
-            <option value="view:unassigned">Not in playlist</option>
-            <option value="view:all">All tracks</option>
-          </optgroup>
-          <optgroup label="Sort">
-            {sorts.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </optgroup>
+          {sorts.map((s) => (
+            <option key={s.value} value={s.value}>
+              {s.label}
+            </option>
+          ))}
         </select>
         <div className="w-px h-5 bg-border"></div>
         <span className="text-xs text-muted-foreground">
@@ -260,15 +246,13 @@ export default function LibraryContent() {
           <p className="text-lg font-medium">
             {q
               ? "No tracks match your search"
-              : tracks && tracks.length > 0
-                ? "No unassigned tracks"
-                : "No tracks yet"}
+              : "No unassigned tracks"}
           </p>
           <p className="text-sm text-muted-foreground max-w-sm">
             {q
               ? "Try a different title, artist, BPM or key."
               : tracks && tracks.length > 0
-                ? "Every track is in a playlist — switch to All to see them."
+                ? "All your tracks are in playlists."
                 : "Head to the Upload tab and add your first track."}
           </p>
         </div>
@@ -391,27 +375,26 @@ export default function LibraryContent() {
                               : `Add to ${activePlaylist.name}`}
                           </button>
                         )}
-                      {!hasSong && (
-                        <button
-                          onClick={() => {
-                            closeMenu();
-                            window.dispatchEvent(
-                              new CustomEvent("atbriz:attach-track", {
-                                detail: {
-                                  trackId: track._id,
-                                  title: track.title,
-                                  artist: track.artist,
-                                  bpm: track.bpm,
-                                  key: track.key,
-                                },
-                              })
-                            );
-                          }}
-                          className="flex w-full px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
-                        >
-                          Add track
-                        </button>
-                      )}
+                      <button
+                        onClick={() => {
+                          closeMenu();
+                          window.dispatchEvent(
+                            new CustomEvent("atbriz:attach-track", {
+                              detail: {
+                                trackId: track._id,
+                                title: track.title,
+                                artist: track.artist,
+                                bpm: track.bpm,
+                                key: track.key,
+                                hasAudio: !!track.playUrl,
+                              },
+                            })
+                          );
+                        }}
+                        className="flex w-full px-4 py-2 text-left text-sm transition-colors hover:bg-accent"
+                      >
+                        Edit track
+                      </button>
                       {hasSong && (
                         <button
                           onClick={() => deleteTrack(track, "track")}

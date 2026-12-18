@@ -104,12 +104,20 @@ export default function SiteShell() {
         </nav>
       </header>
 
-      {active === "home" && <HomeContent />}
-      {active === "library" && <LibraryContent />}
-      {active === "playlists" && <PlaylistsContent />}
-      {active === "upload" && (
-        <UploadContent prefill={prefill} onPrefillDone={() => setPrefill(null)} />
-      )}
+      <div className="flex-1 relative">
+        <div style={{ display: active === "home" ? "block" : "none" }}>
+          <HomeContent />
+        </div>
+        <div style={{ display: active === "library" ? "block" : "none" }}>
+          <LibraryContent />
+        </div>
+        <div style={{ display: active === "playlists" ? "block" : "none" }}>
+          <PlaylistsContent />
+        </div>
+        <div style={{ display: active === "upload" ? "block" : "none" }}>
+          <UploadContent prefill={prefill} onPrefillDone={() => setPrefill(null)} />
+        </div>
+      </div>
 
       <footer className="border-t border-border/50 px-6 py-8 text-center text-sm text-muted-foreground sm:px-10">
         <p>&copy; 2026 Atbriz AJ — Atbriz DJ</p>

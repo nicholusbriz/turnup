@@ -10,6 +10,7 @@ export type UploadPrefill = {
   artist?: string;
   bpm?: number;
   key?: string;
+  hasAudio?: boolean;
 };
 
 const titleCase = (v: string) =>
@@ -27,13 +28,6 @@ const getDuration = async (f: File) => {
   }
 };
 
-const emptyForm = {
-  title: "",
-  artist: "",
-  bpm: "",
-  key: "",
-};
-
 export default function UploadContent({
   prefill,
   onPrefillDone,
@@ -43,11 +37,28 @@ export default function UploadContent({
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState({ title: "", artist: "", bpm: "", key: "" });
   const [attachTrackId, setAttachTrackId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-reset after successful upload
+  useEffect(() => {
+    if (status === "done") {
+      const timer = setTimeout(() => {
+        setStatus("idle");
+        setMessage("");
+        setFile(null);
+        setForm({ title: "", artist: "", bpm: "", key: "" });
+        setAttachTrackId(null);
+        setUploadProgress(0);
+        if (inputRef.current) inputRef.current.value = "";
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [status]);
 
   useEffect(() => {
     if (!prefill) return;
@@ -60,7 +71,7 @@ export default function UploadContent({
     });
     onPrefillDone?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill]);
+  }, [prefill, onPrefillDone]);
 
   const pickFile = (f: File | undefined | null) => {
     if (!f) return;
@@ -75,11 +86,11 @@ export default function UploadContent({
     }
   };
 
-  const update = (field: keyof typeof emptyForm, value: string) =>
+  const update = (field: "title" | "artist" | "bpm" | "key", value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
   const handleSubmit = async () => {
-    if (!file) {
+    if (!attachTrackId && !file) {
       setMessage("Please choose an audio file first.");
       setStatus("error");
       return;
@@ -91,14 +102,49 @@ export default function UploadContent({
     }
 
     try {
+      // If editing existing track (attachTrackId exists), only update metadata
+      if (attachTrackId) {
+        setStatus("saving");
+        setMessage("Saving track info...");
+        const trackRes = await fetch(`/api/tracks/${attachTrackId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: form.title,
+            artist: form.artist,
+            bpm: form.bpm ? Number(form.bpm) : undefined,
+            key: form.key,
+          }),
+        });
+        if (!trackRes.ok) throw new Error("Failed to save track");
+
+        setStatus("done");
+        setMessage(`"${form.title}" updated.`);
+        setFile(null);
+        setForm({ title: "", artist: "", bpm: "", key: "" });
+        setAttachTrackId(null);
+        setUploadProgress(0);
+        if (inputRef.current) inputRef.current.value = "";
+        return;
+      }
+
+      // New track upload — narrow `file` to non-null
+      if (!file) {
+        setMessage("Please choose an audio file first.");
+        setStatus("error");
+        return;
+      }
+      const audioFile: File = file;
+
       // 1. Get a SAS upload URL from our API
       setStatus("uploading");
       setMessage("Preparing upload...");
+      setUploadProgress(0);
       const sasRes = await fetch("/api/upload-sas", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fileName: file.name,
+          fileName: audioFile.name,
           bpm: form.bpm ? Number(form.bpm) : undefined,
           key: form.key,
           title: form.title,
@@ -108,83 +154,95 @@ export default function UploadContent({
       if (!sasRes.ok) throw new Error("Failed to get upload URL");
       const { uploadUrl, blobName, displayName } = await sasRes.json();
 
-      // 2. Upload the file directly from the browser to Azure Blob
+      // 2. Upload the file directly from the browser to Azure Blob with progress
       setMessage("Uploading to Azure...");
-      const putRes = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "x-ms-blob-type": "BlockBlob" },
-        body: file,
+      setUploadProgress(0);
+
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", uploadUrl);
+        xhr.setRequestHeader("x-ms-blob-type", "BlockBlob");
+
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const percent = Math.round((e.loaded / e.total) * 100);
+            setUploadProgress(percent);
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve();
+          } else {
+            reject(new Error("Azure upload failed"));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error("Azure upload failed"));
+        xhr.send(audioFile);
       });
-      if (!putRes.ok) throw new Error("Azure upload failed");
 
       // 3. Save the metadata to MongoDB
       setStatus("saving");
       setMessage("Saving track info...");
-      const duration = await getDuration(file);
+      setUploadProgress(100);
+      const duration = await getDuration(audioFile);
       const payload = {
-        fileName: displayName || file.name,
-        mimeType: file.type,
-        fileSize: file.size,
+        fileName: displayName || audioFile.name,
+        mimeType: audioFile.type,
+        fileSize: audioFile.size,
         duration: duration || undefined,
         blobName,
         blobUrl: uploadUrl.split("?")[0],
       };
 
-      // 4. Attach to an existing record, or create a new one
-      const trackRes = attachTrackId
-        ? await fetch(`/api/tracks/${attachTrackId}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: form.title,
-              artist: form.artist,
-              bpm: form.bpm ? Number(form.bpm) : undefined,
-              key: form.key,
-              ...payload,
-            }),
-          })
-        : await fetch("/api/tracks", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              title: form.title,
-              artist: form.artist,
-              bpm: form.bpm ? Number(form.bpm) : undefined,
-              key: form.key,
-              ...payload,
-            }),
-          });
+      // 4. Create a new track
+      const trackRes = await fetch("/api/tracks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: form.title,
+          artist: form.artist,
+          bpm: form.bpm ? Number(form.bpm) : undefined,
+          key: form.key,
+          ...payload,
+        }),
+      });
       if (!trackRes.ok) throw new Error("Failed to save track");
 
       setStatus("done");
-      setMessage(
-        attachTrackId
-          ? `Audio attached to "${form.title}".`
-          : `"${form.title}" saved to your library.`
-      );
+      setMessage(`"${form.title}" saved to your library.`);
       setFile(null);
-      setForm(emptyForm);
+      setForm({ title: "", artist: "", bpm: "", key: "" });
       setAttachTrackId(null);
+      setUploadProgress(0);
       if (inputRef.current) inputRef.current.value = "";
     } catch (err) {
       setStatus("error");
       setMessage(err instanceof Error ? err.message : "Something went wrong");
+      setUploadProgress(0);
     }
   };
 
   const busy = status === "uploading" || status === "saving";
+  const isEditing = !!attachTrackId;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-16">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight">Upload Music</h1>
-        <p className="mt-2 text-muted-foreground">
-          Drop a track, add the title, artist, BPM and key — it&apos;ll be stored
-          in Azure with its details in your library.
-        </p>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 sm:px-6 py-8">
+      <div className="mb-6 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">{isEditing ? "Edit Track" : "Upload"}</h2>
+        {message && (
+          <div
+            className={`text-sm ${
+              status === "error" ? "text-red-400" : "text-primary"
+            }`}
+          >
+            {message}
+          </div>
+        )}
       </div>
 
-      {/* Drop zone */}
+      {/* Compact drop zone */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -197,22 +255,24 @@ export default function UploadContent({
           pickFile(e.dataTransfer.files?.[0]);
         }}
         onClick={() => inputRef.current?.click()}
-        className={`mt-4 flex cursor-pointer flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed px-6 py-16 text-center transition-all duration-200 ${
+        className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-3 py-3 transition-all duration-200 ${
           dragOver
             ? "border-primary bg-primary/5"
             : "border-border bg-card hover:border-primary/50"
         }`}
       >
-        <div className={`h-16 w-16 rounded-full flex items-center justify-center ${
-          dragOver ? "bg-primary/20" : "bg-muted/50"
-        }`}>
+        <div
+          className={`h-10 w-10 shrink-0 rounded-lg flex items-center justify-center ${
+            dragOver ? "bg-primary/20" : "bg-muted/50"
+          }`}
+        >
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.5"
-            className="h-8 w-8 text-primary"
+            className="h-5 w-5 text-primary"
           >
             <path
               strokeLinecap="round"
@@ -221,21 +281,19 @@ export default function UploadContent({
             />
           </svg>
         </div>
-        {file ? (
-          <>
-            <span className="font-medium text-lg">{file.name}</span>
-            <span className="text-sm text-muted-foreground">
-              {(file.size / 1024 / 1024).toFixed(1)} MB — click to change
+        <div className="flex-1 min-w-0 overflow-hidden">
+          {file ? (
+            <span className="text-sm font-medium block truncate">{file.name}</span>
+          ) : isEditing ? (
+            <span className="text-sm text-muted-foreground truncate">
+              Drop new audio to replace or click to browse
             </span>
-          </>
-        ) : (
-          <>
-            <span className="font-medium text-lg">Drag & drop audio here</span>
-            <span className="text-sm text-muted-foreground">
-              or click to browse — MP3, WAV, FLAC
+          ) : (
+            <span className="text-sm text-muted-foreground truncate">
+              Drop audio or click to browse
             </span>
-          </>
-        )}
+          )}
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -245,8 +303,8 @@ export default function UploadContent({
         />
       </div>
 
-      {/* Metadata form */}
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+      {/* Compact metadata form */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <Field label="Title *">
           <input
             value={form.title}
@@ -263,73 +321,92 @@ export default function UploadContent({
             className={inputCls}
           />
         </Field>
-        <Field label="BPM">
-          <input
-            type="number"
-            min={1}
-            max={400}
-            value={form.bpm}
-            onChange={(e) => update("bpm", e.target.value)}
-            placeholder="e.g. 122"
-            className={inputCls}
-          />
-        </Field>
-        <Field label="Key">
-          <input
-            value={form.key}
-            onChange={(e) => update("key", e.target.value.toUpperCase())}
-            placeholder="e.g. Am, C, F#"
-            className={inputCls}
-          />
-        </Field>
+        <div className="flex gap-3">
+          <Field label="BPM" className="flex-1">
+            <input
+              type="number"
+              min={1}
+              max={400}
+              value={form.bpm}
+              onChange={(e) => update("bpm", e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
+              placeholder="122"
+              className={numberInputCls}
+            />
+          </Field>
+          <Field label="Key" className="flex-1">
+            <input
+              value={form.key}
+              onChange={(e) => update("key", e.target.value.toUpperCase())}
+              placeholder="Am"
+              className={inputCls}
+            />
+          </Field>
+        </div>
       </div>
 
-      {/* Status + submit */}
-      {message && (
-        <div className={`mt-6 rounded-xl px-4 py-3 text-sm ${
-          status === "error" ? "bg-red-500/10 text-red-400" : "bg-primary/10 text-primary"
-        }`}>
-          {message}
+      {/* Progress bar */}
+      {status === "uploading" && (
+        <div className="mt-4">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className={`h-full bg-gradient-to-r from-primary to-primary/80 transition-all duration-300 ease-out ${
+                uploadProgress > 0 ? "shadow-[0_0_12px_rgba(59,130,246,0.5)]" : ""
+              }`}
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+          <div className="mt-1 text-xs text-muted-foreground text-right">
+            {uploadProgress}%
+          </div>
         </div>
       )}
-      {status === "done" && (
+
+      {/* Submit button */}
+      <button
+        onClick={handleSubmit}
+        disabled={busy || (!isEditing && !file)}
+        className="mt-4 flex h-10 w-full items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-all duration-200 hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
+      >
+        {busy ? "Saving..." : isEditing ? "Save Changes" : "Upload & Save"}
+      </button>
+      {isEditing && (
         <button
           onClick={() => {
             setStatus("idle");
             setMessage("");
             setFile(null);
-            setForm(emptyForm);
+            setForm({ title: "", artist: "", bpm: "", key: "" });
             setAttachTrackId(null);
+            setUploadProgress(0);
             if (inputRef.current) inputRef.current.value = "";
           }}
-          className="mt-6 flex h-12 w-full items-center justify-center rounded-xl border border-border font-medium text-foreground transition-all duration-200 hover:bg-accent hover:scale-[1.02] sm:w-64"
+          className="mt-2 flex h-9 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-all duration-200 hover:bg-accent"
         >
-          Upload Another Track
+          Cancel
         </button>
       )}
-      <button
-        onClick={handleSubmit}
-        disabled={busy || !file}
-        className="mt-4 flex h-12 w-full items-center justify-center rounded-xl bg-gradient-to-r from-primary to-primary/80 font-medium text-primary-foreground transition-all duration-200 hover:scale-[1.02] hover:shadow-lg hover:shadow-primary/25 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100 sm:w-64"
-      >
-        {busy ? (status === "uploading" ? "Uploading..." : "Saving...") : "Upload & Save"}
-      </button>
     </main>
   );
 }
 
 const inputCls =
-  "w-full rounded-xl border border-border/50 bg-muted/50 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all duration-200 focus:border-primary/60 focus:bg-muted";
+  "w-full rounded-lg border border-border/50 bg-muted/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all duration-200 focus:border-primary/60 focus:bg-muted";
+
+const numberInputCls =
+  "w-full rounded-lg border border-border/50 bg-muted/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-all duration-200 focus:border-primary/60 focus:bg-muted [-moz-appearance:_textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 function Field({
   label,
   children,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <label className="flex flex-col gap-2 text-sm font-medium">
+    <label className={`flex flex-col gap-1.5 text-sm font-medium ${className || ""}`}>
       <span className="text-foreground/90">{label}</span>
       {children}
     </label>

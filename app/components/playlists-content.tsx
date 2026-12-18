@@ -20,6 +20,7 @@ type PlaylistSummary = {
   _id: string;
   name: string;
   trackCount: number;
+  trackIds?: string[];
 };
 
 export default function PlaylistsContent() {
@@ -96,6 +97,7 @@ export default function PlaylistsContent() {
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["playlists"] });
     queryClient.invalidateQueries({ queryKey: ["playlist", selectedId] });
+    queryClient.invalidateQueries({ queryKey: ["tracks"] });
   };
 
   const createPlaylist = async () => {
@@ -163,9 +165,8 @@ export default function PlaylistsContent() {
 
   const playlists = listData?.playlists ?? [];
 
-  const openPlaylist = (id: string, name: string) => {
+  const openPlaylist = (id: string, _name: string) => {
     setSelectedId(id);
-    // Don't automatically mark as active - user must click "Make active" button
   };
 
   const toggleLinkSel = (id: string) => {
@@ -225,7 +226,7 @@ export default function PlaylistsContent() {
   const downloadSelected = async () => {
     const ids = [...selected];
     if (ids.length === 0) return;
-    
+
     for (const id of ids) {
       const track = tracks?.find((t) => t._id === id);
       if (track && track.playUrl) {
@@ -241,8 +242,7 @@ export default function PlaylistsContent() {
           a.click();
           a.remove();
           URL.revokeObjectURL(url);
-          // Small delay between downloads
-          await new Promise(resolve => setTimeout(resolve, 500));
+          await new Promise((resolve) => setTimeout(resolve, 500));
         } catch {
           // Continue with other tracks even if one fails
         }
@@ -271,7 +271,9 @@ export default function PlaylistsContent() {
     );
   };
 
-  const getGroupedAndSortedTracks = (tracksToSort: Track[]): { groups: Track[][], ungrouped: Track[] } => {
+  const getGroupedAndSortedTracks = (
+    tracksToSort: Track[]
+  ): { groups: Track[][]; ungrouped: Track[] } => {
     const visited = new Set<string>();
     const groups: Track[][] = [];
     const ungrouped: Track[] = [];
@@ -280,7 +282,7 @@ export default function PlaylistsContent() {
       if (visited.has(track._id)) return;
 
       const cluster: Track[] = [];
-      const queue = [track];
+      const queue: Track[] = [track];
       visited.add(track._id);
 
       while (queue.length > 0) {
@@ -304,7 +306,14 @@ export default function PlaylistsContent() {
       }
     });
 
-    ungrouped.sort((a, b) => (a.bpm ?? 999) - (b.bpm ?? 999));
+    ungrouped.sort((a, b) => {
+      const bpmA = a.bpm ?? 999;
+      const bpmB = b.bpm ?? 999;
+      if (bpmA !== bpmB) return bpmA - bpmB;
+      const keyA = a.key ?? "";
+      const keyB = b.key ?? "";
+      return keyA.localeCompare(keyB);
+    });
     groups.sort((a, b) => (a[0]?.bpm ?? 999) - (b[0]?.bpm ?? 999));
 
     return { groups, ungrouped };
@@ -342,22 +351,21 @@ export default function PlaylistsContent() {
     }
   };
 
-  // Unified layout with header navigation
   const listSearchQuery = detailQuery.trim().toLowerCase();
 
-  // Get all tracks from all playlists
   const allPlaylistTrackIds = new Set<string>();
   playlists.forEach((p) => {
-    p.trackIds?.forEach((id) => allPlaylistTrackIds.add(id));
+    p.trackIds?.forEach((id: string) => allPlaylistTrackIds.add(id));
   });
   const allPlaylistTracks = allTracks.filter((t) => allPlaylistTrackIds.has(t._id));
 
   const listSearchResults = listSearchQuery
-    ? allPlaylistTracks.filter((t) =>
-        t.title.toLowerCase().includes(listSearchQuery) ||
-        (t.artist ?? "").toLowerCase().includes(listSearchQuery) ||
-        (t.bpm != null && String(t.bpm).includes(listSearchQuery)) ||
-        (t.key ?? "").toLowerCase().includes(listSearchQuery)
+    ? allPlaylistTracks.filter(
+        (t) =>
+          t.title.toLowerCase().includes(listSearchQuery) ||
+          (t.artist ?? "").toLowerCase().includes(listSearchQuery) ||
+          (t.bpm != null && String(t.bpm).includes(listSearchQuery)) ||
+          (t.key ?? "").toLowerCase().includes(listSearchQuery)
       )
     : null;
 
@@ -403,7 +411,15 @@ export default function PlaylistsContent() {
       {/* Search Input - Only on Create view */}
       {!selectedId && (
         <div className="flex items-center gap-3 bg-muted/30 rounded-2xl px-4 py-3 border border-border/50">
-          <svg viewBox="0 0 24 24" className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 24 24"
+            className="h-4 w-4 text-muted-foreground"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <circle cx="11" cy="11" r="8" />
             <path d="m21 21-4.3-4.3" />
           </svg>
@@ -474,11 +490,7 @@ export default function PlaylistsContent() {
                 >
                   <span className="w-9 shrink-0 text-muted-foreground">{track.bpm ?? ""}</span>
                   <span className="w-7 shrink-0 text-muted-foreground">{track.key || ""}</span>
-                  <TrackInfo
-                    title={track.title}
-                    artist={track.artist}
-                    className="flex-[2]"
-                  />
+                  <TrackInfo title={track.title} artist={track.artist} className="flex-[2]" />
                   <div className="relative ml-auto flex shrink-0 items-center">
                     <button
                       onClick={() => downloadTrack(track)}
@@ -486,7 +498,15 @@ export default function PlaylistsContent() {
                       aria-label="Download track"
                       className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30"
                     >
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-4 w-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
                       </svg>
                     </button>
@@ -529,14 +549,22 @@ export default function PlaylistsContent() {
           {playlists.length === 0 && !isLoading && (
             <div className="flex flex-col items-center gap-4 text-center px-4 mt-12">
               <div className="w-16 h-16 rounded-full bg-muted/50 flex items-center justify-center">
-                <svg viewBox="0 0 24 24" className="h-8 w-8 text-muted-foreground/50" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-8 w-8 text-muted-foreground/50"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M9 18V5l12-2v13" />
                   <circle cx="6" cy="18" r="3" />
                   <circle cx="18" cy="16" r="3" />
                 </svg>
               </div>
               <p className="text-sm text-muted-foreground">
-                No playlists yet. Click "Create" above to create your first playlist.
+                No playlists yet. Click &quot;Create&quot; above to create your first playlist.
               </p>
             </div>
           )}
@@ -546,17 +574,29 @@ export default function PlaylistsContent() {
                 <li
                   key={p._id}
                   className={`group flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
-                    activeId === p._id ? "bg-primary/5 ring-1 ring-primary/20" : "hover:bg-accent/30"
+                    activeId === p._id
+                      ? "bg-primary/5 ring-1 ring-primary/20"
+                      : "hover:bg-accent/30"
                   }`}
                 >
                   <button
                     onClick={() => openPlaylist(p._id, p.name)}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <div className={`h-12 w-12 rounded-lg flex items-center justify-center ${
-                      activeId === p._id ? "bg-primary/20" : "bg-muted/50"
-                    }`}>
-                      <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <div
+                      className={`h-12 w-12 rounded-lg flex items-center justify-center ${
+                        activeId === p._id ? "bg-primary/20" : "bg-muted/50"
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-6 w-6 text-primary"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <path d="M9 18V5l12-2v13" />
                         <circle cx="6" cy="18" r="3" />
                         <circle cx="18" cy="16" r="3" />
@@ -564,7 +604,9 @@ export default function PlaylistsContent() {
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium leading-tight text-foreground">{p.name}</span>
+                        <span className="truncate text-sm font-medium leading-tight text-foreground">
+                          {p.name}
+                        </span>
                         {activeId === p._id && (
                           <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
                             Active
@@ -667,14 +709,14 @@ export default function PlaylistsContent() {
               {(() => {
                 const searchQuery = detailQuery.trim().toLowerCase();
 
-                // Compute search results on the fly - search within playlist tracks
                 let searchResults: Track[] | null = null;
                 if (searchQuery && tracks) {
-                  const matchedTracks = tracks.filter((t) =>
-                    t.title.toLowerCase().includes(searchQuery) ||
-                    (t.artist ?? "").toLowerCase().includes(searchQuery) ||
-                    (t.bpm != null && String(t.bpm).includes(searchQuery)) ||
-                    (t.key ?? "").toLowerCase().includes(searchQuery)
+                  const matchedTracks = tracks.filter(
+                    (t) =>
+                      t.title.toLowerCase().includes(searchQuery) ||
+                      (t.artist ?? "").toLowerCase().includes(searchQuery) ||
+                      (t.bpm != null && String(t.bpm).includes(searchQuery)) ||
+                      (t.key ?? "").toLowerCase().includes(searchQuery)
                   );
 
                   const linkedTrackIds = new Set<string>();
@@ -693,23 +735,23 @@ export default function PlaylistsContent() {
                   searchResults = allResults;
                 }
 
-                // In link mode with search, show selected + matching tracks
-                // In link mode without search, show all tracks
-                // Not in link mode, show based on search or default filter
-                const tracksToDisplay = linkMode ? [...tracks] : (searchResults ?? tracks ?? []);
+                // FIX: guard against `tracks === null` before spreading
+                const tracksToDisplay: Track[] = linkMode
+                  ? [...(tracks ?? [])]
+                  : searchResults ?? tracks ?? [];
 
-                const visibleTracks = tracksToDisplay.filter(
-                  (t) => {
-                    // In link mode, show selected tracks OR tracks matching search
-                    if (linkMode) {
-                      return linkSel.has(t._id) || !searchQuery || (searchResults && searchResults.some((sr) => sr._id === t._id));
-                    }
-                    // Not in link mode, show based on search or default filter
-                    return searchResults !== null || matchesSearch(t);
+                const visibleTracks = tracksToDisplay.filter((t) => {
+                  if (linkMode) {
+                    return (
+                      linkSel.has(t._id) ||
+                      !searchQuery ||
+                      (searchResults && searchResults.some((sr) => sr._id === t._id))
+                    );
                   }
-                );
+                  return searchResults !== null || matchesSearch(t);
+                });
 
-                const { groups, ungrouped } = visibleTracks ? getGroupedAndSortedTracks(visibleTracks) : { groups: [], ungrouped: [] };
+                const { groups, ungrouped } = getGroupedAndSortedTracks(visibleTracks);
 
                 return (
                   <>
@@ -717,14 +759,14 @@ export default function PlaylistsContent() {
                       <input
                         value={detailQuery}
                         onChange={(e) => setDetailQuery(e.target.value)}
-                        placeholder={linkMode ? "Search tracks to link..." : "Search in playlist..."}
+                        placeholder={
+                          linkMode ? "Search tracks to link..." : "Search in playlist..."
+                        }
                         className="min-w-0 flex-1 rounded-xl border border-border bg-muted px-3 py-1.5 text-sm outline-none placeholder:text-muted-foreground/60 focus:border-primary/60 sm:max-w-64"
                       />
                       {detailQuery && (
                         <button
-                          onClick={() => {
-                            setDetailQuery("");
-                          }}
+                          onClick={() => setDetailQuery("")}
                           className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           Clear
@@ -732,10 +774,10 @@ export default function PlaylistsContent() {
                       )}
                     </div>
 
-                    {visibleTracks && visibleTracks.length === 0 && (
+                    {visibleTracks.length === 0 && (
                       <p className="mt-16 text-center text-sm text-muted-foreground">
-                        {detailQuery.trim() 
-                          ? "No tracks found matching your search." 
+                        {detailQuery.trim()
+                          ? "No tracks found matching your search."
                           : "No tracks in this playlist yet. Add tracks from the Library ⋮ menu."}
                       </p>
                     )}
@@ -745,40 +787,75 @@ export default function PlaylistsContent() {
                       {groups.map((group, groupIndex) => (
                         <li key={`group-${groupIndex}`} className="space-y-0.5">
                           <div className="flex items-center gap-2 px-2 py-1.5 text-xs font-semibold text-primary/80 uppercase tracking-wider">
-                            <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="h-3.5 w-3.5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                             </svg>
-                            Group {["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"][groupIndex] || groupIndex + 1}
-                            <span className="text-muted-foreground font-normal">({group.length} tracks)</span>
+                            Group{" "}
+                            {["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"][
+                              groupIndex
+                            ] || groupIndex + 1}
+                            <span className="text-muted-foreground font-normal">
+                              ({group.length} tracks)
+                            </span>
                           </div>
-                          {group.map((track) => renderTrackItem(track, true, groupIndex, searchResults))}
+                          {group.map((track) =>
+                            renderTrackItem(track, true, groupIndex, searchResults)
+                          )}
                         </li>
                       ))}
 
                       {/* Ungrouped */}
-                      {ungrouped.map((track) => renderTrackItem(track, false, undefined, searchResults))}
+                      {ungrouped.map((track) =>
+                        renderTrackItem(track, false, undefined, searchResults)
+                      )}
                     </ul>
 
                     {/* Select Mode Bar */}
                     {selectMode && (
                       <div className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-border bg-card px-4 py-2.5 shadow-xl">
                         <button
-                          onClick={selected.size === tracks?.length ? deselectAll : selectAll}
+                          onClick={
+                            selected.size === (tracks?.length ?? 0) ? deselectAll : selectAll
+                          }
                           className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                          {selected.size === tracks?.length ? (
-                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          {selected.size === (tracks?.length ?? 0) ? (
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <rect x="3" y="3" width="18" height="18" rx="2" />
                               <path d="M8 12h8" />
                             </svg>
                           ) : (
-                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <svg
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
                               <rect x="3" y="3" width="18" height="18" rx="2" />
                               <path d="M9 12l2 2 4-4" />
                             </svg>
                           )}
-                          {selected.size === tracks?.length ? "Deselect All" : "Select All"}
+                          {selected.size === (tracks?.length ?? 0) ? "Deselect All" : "Select All"}
                         </button>
                         <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-sm font-semibold text-primary">
                           {selected.size} selected
@@ -806,9 +883,7 @@ export default function PlaylistsContent() {
                           {linkSel.size} selected
                         </span>
                         {linkSel.size >= 2 && checkExactlyTwoLinked() && (
-                          <span className="text-sm text-green-500 font-medium">
-                            Linked
-                          </span>
+                          <span className="text-sm text-green-500 font-medium">Linked</span>
                         )}
                         {linkSel.size >= 2 && !checkExactlyTwoLinked() && (
                           <span className="text-sm text-muted-foreground font-medium">
@@ -850,38 +925,70 @@ export default function PlaylistsContent() {
     </main>
   );
 
-  // Helper function to render track items
-  function renderTrackItem(track: Track, isGrouped: boolean, groupIndex?: number, searchResults?: Track[] | null) {
+  function renderTrackItem(
+    track: Track,
+    isGrouped: boolean,
+    groupIndex?: number,
+    searchResults?: Track[] | null
+  ) {
     const isPlaying = current?._id === track._id && playerPlaying;
     const menuOpen = menuId === track._id;
     const isLinkSel = linkSel.has(track._id);
     const isSelected = selected.has(track._id);
     const hasLinks = (track.linkedIds?.length ?? 0) > 0;
-    const linkedToSelected = linkSel.size > 1 && [...linkSel].some((selId) => selId !== track._id && track.linkedIds?.includes(selId));
-    const isPinnedBySearch = linkMode && isLinkSel && detailQuery.trim() && !matchesSearch(track);
-    const isLinkedToSearchResult = searchResults && searchResults.some((sr) =>
-      sr._id !== track._id && (track.linkedIds?.includes(sr._id) || sr.linkedIds?.includes(track._id))
-    );
-    const isSearchMatch = searchResults && searchResults.find((sr) => sr._id === track._id) && matchesSearch(track);
+    const linkedToSelected =
+      linkSel.size > 1 &&
+      [...linkSel].some(
+        (selId) => selId !== track._id && track.linkedIds?.includes(selId)
+      );
+    const isPinnedBySearch =
+      linkMode && isLinkSel && detailQuery.trim() && !matchesSearch(track);
+    const isLinkedToSearchResult =
+      searchResults &&
+      searchResults.some(
+        (sr) =>
+          sr._id !== track._id &&
+          (track.linkedIds?.includes(sr._id) || sr.linkedIds?.includes(track._id))
+      );
+    const isSearchMatch =
+      searchResults &&
+      searchResults.find((sr) => sr._id === track._id) &&
+      matchesSearch(track);
 
     return (
       <div
         key={track._id}
-        onClick={linkMode ? () => toggleLinkSel(track._id) : selectMode ? () => toggleSelect(track._id) : undefined}
-        className={`flex items-center gap-1 px-1 py-1 ${isGrouped ? 'pl-6' : ''} text-[13px] ${
-          (linkMode || selectMode) ? "cursor-pointer rounded-lg" : ""
-        } ${isLinkSel ? "bg-primary/10" : ""} ${isSelected ? "bg-primary/10" : ""} ${isPinnedBySearch ? "opacity-60" : ""} ${isLinkedToSearchResult && !isSearchMatch ? "bg-blue-500/5" : ""}`}
+        onClick={
+          linkMode
+            ? () => toggleLinkSel(track._id)
+            : selectMode
+            ? () => toggleSelect(track._id)
+            : undefined
+        }
+        className={`flex items-center gap-1 px-1 py-1 ${isGrouped ? "pl-6" : ""} text-[13px] ${
+          linkMode || selectMode ? "cursor-pointer rounded-lg" : ""
+        } ${isLinkSel ? "bg-primary/10" : ""} ${isSelected ? "bg-primary/10" : ""} ${
+          isPinnedBySearch ? "opacity-60" : ""
+        } ${isLinkedToSearchResult && !isSearchMatch ? "bg-blue-500/5" : ""}`}
       >
         {(linkMode || selectMode) && (
           <span
             className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
-              (isLinkSel || isSelected)
+              isLinkSel || isSelected
                 ? "border-primary bg-primary text-primary-foreground"
                 : "border-muted-foreground/50"
             }`}
           >
             {(isLinkSel || isSelected) && (
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M4 12l5 5L20 7" />
               </svg>
             )}
@@ -889,18 +996,24 @@ export default function PlaylistsContent() {
         )}
         <span className="w-9 shrink-0 text-muted-foreground">{track.bpm ?? ""}</span>
         <span className="w-7 shrink-0 text-muted-foreground">{track.key || ""}</span>
-        <TrackInfo
-          title={track.title}
-          artist={track.artist}
-          className="flex-[2]"
-        />
+        <TrackInfo title={track.title} artist={track.artist} className="flex-[2]" />
         {isLinkedToSearchResult && !isSearchMatch && (
           <span className="shrink-0 rounded bg-blue-500/20 px-1.5 py-0.5 text-[10px] font-medium text-blue-400">
             Linked
           </span>
         )}
         {hasLinks && (
-          <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 shrink-0 ${linkedToSelected ? "text-green-500" : "text-primary"}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 24 24"
+            className={`h-3.5 w-3.5 shrink-0 ${
+              linkedToSelected ? "text-green-500" : "text-primary"
+            }`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <title>{linkedToSelected ? "Linked to selected track" : "Linked tracks"}</title>
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
@@ -917,7 +1030,15 @@ export default function PlaylistsContent() {
             aria-label="Download track"
             className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-30"
           >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
             </svg>
           </button>
@@ -981,10 +1102,7 @@ function TrackInfo({
     <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${className}`}>
       <span className="truncate text-sm font-medium leading-tight">{title}</span>
       {artist && (
-        <MarqueeTitle
-          text={artist}
-          className="text-xs text-muted-foreground leading-tight"
-        />
+        <MarqueeTitle text={artist} className="text-xs text-muted-foreground leading-tight" />
       )}
     </div>
   );
