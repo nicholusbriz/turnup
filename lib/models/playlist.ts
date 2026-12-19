@@ -15,6 +15,9 @@ const PlaylistSchema = new Schema(
       of: { type: Schema.Types.ObjectId, ref: "Track" },
       default: {},
     },
+    autoSort: { type: Boolean, default: false },
+    bpmMin: { type: Number, min: 1, max: 400 },
+    bpmMax: { type: Number, min: 1, max: 400 },
   },
   { timestamps: true }
 );

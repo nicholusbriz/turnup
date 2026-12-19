@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { analyzeAudioFile } from "@/lib/audio-analysis";
+import { parseFileName } from "@/lib/filename-parse";
 
 type Status = "idle" | "uploading" | "saving" | "done" | "error";
 
@@ -45,7 +47,11 @@ export default function UploadContent({
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [analyzing, setAnalyzing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const analysisSeq = useRef(0);
+  const lastAutoFilled = useRef<{ bpm: string; key: string } | null>(null);
+  const analyzedDuration = useRef<number | null>(null);
 
   // Auto-reset after successful upload
   useEffect(() => {
@@ -65,15 +71,72 @@ export default function UploadContent({
 
   const pickFile = (f: File | undefined | null) => {
     if (!f) return;
+    const seq = ++analysisSeq.current;
     setFile(f);
     setStatus("idle");
     setMessage("");
-    if (!form.title) {
-      setForm((prev) => ({
-        ...prev,
-        title: titleCase(f.name.replace(/\.[^.]+$/, "")),
-      }));
-    }
+    analyzedDuration.current = null;
+    // Clear BPM/key only if they were auto-filled (or empty) so a new
+    // analysis can populate them; keep values the user typed manually.
+    setForm((prev) => ({
+      ...prev,
+      bpm:
+        prev.bpm === "" || prev.bpm === lastAutoFilled.current?.bpm ? "" : prev.bpm,
+      key:
+        prev.key === "" || prev.key === lastAutoFilled.current?.key ? "" : prev.key,
+    }));
+    lastAutoFilled.current = null;
+
+    // Best-effort artist/title split from the filename — only fills
+    // empty fields so anything the user typed is preserved.
+    const parsed = parseFileName(f.name);
+    setForm((prev) => ({
+      ...prev,
+      title:
+        prev.title ||
+        parsed.title ||
+        titleCase(f.name.replace(/\.[^.]+$/, "")),
+      artist: prev.artist || parsed.artist,
+    }));
+
+    setAnalyzing(true);
+    analyzeAudioFile(f)
+      .then((result) => {
+        if (seq !== analysisSeq.current) return;
+        analyzedDuration.current = result.duration || null;
+        const bpmStr = result.bpm != null ? String(result.bpm) : "";
+        const keyStr = result.key ?? "";
+        lastAutoFilled.current = {
+          bpm: bpmStr || "",
+          key: keyStr || "",
+        };
+        setForm((prev) => ({
+          ...prev,
+          bpm: prev.bpm === "" ? bpmStr : prev.bpm,
+          key: prev.key === "" ? keyStr : prev.key,
+        }));
+      })
+      .catch((err) => {
+        // Analysis is best-effort — fields stay editable/manual
+        console.warn("Audio analysis failed:", err);
+      })
+      .finally(() => {
+        if (seq === analysisSeq.current) setAnalyzing(false);
+      });
+  };
+
+  const resetForm = () => {
+    analysisSeq.current++;
+    setAnalyzing(false);
+    setStatus("idle");
+    setMessage("");
+    setFile(null);
+    setForm({ title: "", artist: "", bpm: "", key: "" });
+    setAttachTrackId(null);
+    setUploadProgress(0);
+    analyzedDuration.current = null;
+    lastAutoFilled.current = null;
+    if (inputRef.current) inputRef.current.value = "";
   };
 
   const update = (field: "title" | "artist" | "bpm" | "key", value: string) =>
@@ -164,11 +227,21 @@ export default function UploadContent({
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve();
           } else {
-            reject(new Error("Azure upload failed"));
+            const detail = (xhr.responseText || "").slice(0, 300);
+            reject(
+              new Error(
+                `Azure upload failed (HTTP ${xhr.status})${detail ? `: ${detail}` : ""}`
+              )
+            );
           }
         };
 
-        xhr.onerror = () => reject(new Error("Azure upload failed"));
+        xhr.onerror = () =>
+          reject(
+            new Error(
+              "Azure upload failed — network/CORS error. Check the file isn't too large and try again."
+            )
+          );
         xhr.send(audioFile);
       });
 
@@ -176,7 +249,8 @@ export default function UploadContent({
       setStatus("saving");
       setMessage("Saving track info...");
       setUploadProgress(100);
-      const duration = await getDuration(audioFile);
+      const duration =
+        analyzedDuration.current ?? (await getDuration(audioFile));
       const payload = {
         fileName: displayName || audioFile.name,
         mimeType: audioFile.type,
@@ -322,16 +396,23 @@ export default function UploadContent({
                 className={numberInputCls}
               />
             </Field>
-            <Field label="Key" className="flex-1">
+            <Field label="Key (Camelot)" className="flex-1">
               <input
                 value={form.key}
                 onChange={(e) => update("key", e.target.value.toUpperCase())}
-                placeholder="Am"
+                placeholder="8B"
                 className={inputCls}
               />
             </Field>
           </div>
         </div>
+
+        {analyzing && (
+          <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+            Analyzing BPM &amp; key…
+          </div>
+        )}
 
         {/* Progress bar */}
         {status === "uploading" && (
@@ -349,30 +430,23 @@ export default function UploadContent({
           </div>
         )}
 
-        {/* Submit button */}
-        <button
-          onClick={handleSubmit}
-          disabled={busy || (!isEditing && !file)}
-          className="mt-4 flex h-10 w-full items-center justify-center rounded-xl bg-primary font-medium text-primary-foreground transition-all duration-200 hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
-        >
-          {busy ? "Saving..." : isEditing ? "Save Changes" : "Upload & Save"}
-        </button>
-        {isEditing && (
+        {/* Submit + cancel buttons */}
+        <div className="mt-4 flex gap-3">
           <button
-            onClick={() => {
-              setStatus("idle");
-              setMessage("");
-              setFile(null);
-              setForm({ title: "", artist: "", bpm: "", key: "" });
-              setAttachTrackId(null);
-              setUploadProgress(0);
-              if (inputRef.current) inputRef.current.value = "";
-            }}
-            className="mt-2 flex h-9 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-all duration-200 hover:bg-accent"
+            onClick={handleSubmit}
+            disabled={busy || (!isEditing && !file)}
+            className="flex h-12 flex-1 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground transition-all duration-200 hover:scale-[1.02] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
+          >
+            {busy ? "Saving..." : isEditing ? "Save Changes" : "Upload & Save"}
+          </button>
+          <button
+            onClick={resetForm}
+            disabled={busy}
+            className="flex h-12 flex-1 items-center justify-center rounded-xl border border-border text-base font-semibold text-foreground transition-all duration-200 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
             Cancel
           </button>
-        )}
+        </div>
       </div>
     </main>
   );

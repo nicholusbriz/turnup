@@ -103,6 +103,31 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       }
       return NextResponse.json({ playlist: updatedPlaylist });
     }
+    if ("bpmMin" in body || "bpmMax" in body) {
+      const min = body.bpmMin != null ? Number(body.bpmMin) : null;
+      const max = body.bpmMax != null ? Number(body.bpmMax) : null;
+      if (min == null && max == null) {
+        update.$unset = { bpmMin: "", bpmMax: "" };
+        update.autoSort = false;
+      } else if (
+        min == null ||
+        max == null ||
+        !Number.isFinite(min) ||
+        !Number.isFinite(max) ||
+        min < 1 ||
+        max > 400 ||
+        min >= max
+      ) {
+        return NextResponse.json(
+          { error: "Invalid BPM range" },
+          { status: 400 }
+        );
+      } else {
+        update.bpmMin = min;
+        update.bpmMax = max;
+        update.autoSort = true;
+      }
+    }
     if (Object.keys(update).length === 0) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }

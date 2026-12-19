@@ -34,6 +34,9 @@ type PlaylistSummary = {
   name: string;
   trackCount: number;
   trackIds?: string[];
+  autoSort?: boolean;
+  bpmMin?: number | null;
+  bpmMax?: number | null;
 };
 
 type PlaylistDetail = {
@@ -72,13 +75,22 @@ export default function PlaylistsContent({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
+  const [newBpmMin, setNewBpmMin] = useState("");
+  const [newBpmMax, setNewBpmMax] = useState("");
   const [menuId, setMenuId] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{ id: string; name: string } | null>(null);
+  const [editTarget, setEditTarget] = useState<PlaylistSummary | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editBpmMin, setEditBpmMin] = useState("");
+  const [editBpmMax, setEditBpmMax] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
   const [linkMode, setLinkMode] = useState(false);
   const [linkSel, setLinkSel] = useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showAutoSort, setShowAutoSort] = useState(false);
+  const [autoSortBusy, setAutoSortBusy] = useState(false);
   const [error, setError] = useState("");
   const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
@@ -144,17 +156,112 @@ export default function PlaylistsContent({
     queryClient.invalidateQueries({ queryKey: ["tracks"] });
   };
 
+  // Refetch fresh data whenever the user returns to the Playlists tab
+  // (tabs stay mounted, so React Query won't refetch on its own).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== "playlists") return;
+      void queryClient.invalidateQueries({ queryKey: ["playlists"] });
+      void queryClient.invalidateQueries({ queryKey: ["playlist"] });
+      void queryClient.invalidateQueries({ queryKey: ["all-tracks"] });
+      void queryClient.invalidateQueries({ queryKey: ["tracks"] });
+    };
+    window.addEventListener("atbriz:tab-changed", handler);
+    return () => window.removeEventListener("atbriz:tab-changed", handler);
+  }, [queryClient]);
+
   const createPlaylist = async () => {
     const name = newName.trim();
-    if (!name) return;
+    const min = newBpmMin.trim() ? Number(newBpmMin) : null;
+    const max = newBpmMax.trim() ? Number(newBpmMax) : null;
+    const hasRange = min != null && max != null;
+    if (!name || !hasRange || min! >= max! || min! < 1 || max! > 400) {
+      setError("Name and a valid BPM range are required.");
+      return;
+    }
     setNewName("");
+    setNewBpmMin("");
+    setNewBpmMax("");
     setShowCreateForm(false);
     await fetch("/api/playlists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({
+        name,
+        ...(hasRange ? { bpmMin: min, bpmMax: max } : {}),
+      }),
     });
     refresh();
+  };
+
+  const autoSortTracks = async (scope: "active" | "all") => {
+    const activePlaylist = playlists.find((p) => p._id === activeId);
+    const targetId =
+      scope === "active" && activePlaylist?.bpmMin != null && activePlaylist?.bpmMax != null
+        ? activePlaylist._id
+        : null;
+    if (scope === "active" && !targetId) {
+      setError("Active playlist has no BPM range — use Fill all folders instead.");
+      return;
+    }
+    setAutoSortBusy(true);
+    setError("");
+    try {
+      const r = await fetch("/api/playlists/auto-sort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(targetId ? { playlistId: targetId } : {}),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Auto-sort failed");
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Auto-sort failed.");
+    } finally {
+      setAutoSortBusy(false);
+      setShowAutoSort(false);
+    }
+  };
+
+  const openEdit = (p: PlaylistSummary) => {
+    setMenuId(null);
+    setEditTarget(p);
+    setEditName(p.name);
+    setEditBpmMin(p.bpmMin != null ? String(p.bpmMin) : "");
+    setEditBpmMax(p.bpmMax != null ? String(p.bpmMax) : "");
+    setError("");
+  };
+
+  const saveEdit = async () => {
+    if (!editTarget) return;
+    const name = editName.trim();
+    const min = editBpmMin.trim() ? Number(editBpmMin) : null;
+    const max = editBpmMax.trim() ? Number(editBpmMax) : null;
+    if (!name || min == null || max == null || min >= max || min < 1 || max > 400) {
+      setError("Name and a valid BPM range are required.");
+      return;
+    }
+    setEditBusy(true);
+    setError("");
+    try {
+      const r = await fetch(`/api/playlists/${editTarget._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, bpmMin: min, bpmMax: max }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Could not update playlist");
+      if (activeId === editTarget._id) {
+        localStorage.setItem("atbriz:active-playlist", JSON.stringify({ id: editTarget._id, name }));
+        window.dispatchEvent(new Event("atbriz:active-playlist-changed"));
+      }
+      setEditTarget(null);
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update playlist.");
+    } finally {
+      setEditBusy(false);
+    }
   };
 
   const deletePlaylist = async () => {
@@ -203,6 +310,7 @@ export default function PlaylistsContent({
     setSelectedId(id);
     onSearchScopeChange(playlists.find((playlist) => playlist._id === id)?.name ?? null);
     setShowCreateForm(false);
+    setEditTarget(null);
     setLinkMode(false);
     setLinkSelectionMessage("");
     setSelectMode(false);
@@ -519,6 +627,7 @@ export default function PlaylistsContent({
             setSelectedId(null);
             onSearchScopeChange(null);
             setShowCreateForm(false);
+            setEditTarget(null);
           }}
           className={`shrink-0 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${!selectedId
             ? "bg-primary/10 text-primary"
@@ -536,12 +645,16 @@ export default function PlaylistsContent({
           {playlists.map((p) => (
             <button
               key={p._id}
-              onClick={() => openPlaylist(p._id)}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150 ${selectedId === p._id
-                ? "bg-primary text-primary-foreground"
+              onClick={(e) => {
+                openPlaylist(p._id);
+                e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }}
+              title={p.bpmMin != null && p.bpmMax != null ? `${p.bpmMin}–${p.bpmMax} BPM` : p.name}
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-all duration-150 ${selectedId === p._id
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
                 : activeId === p._id
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  ? "border-primary/40 bg-primary/10 text-primary"
+                  : "border-border/70 bg-muted/50 text-foreground/80 hover:border-border hover:bg-accent/70 hover:text-foreground"
                 }`}
             >
               {p.name}
@@ -558,26 +671,42 @@ export default function PlaylistsContent({
           {!selectedId && (
             <>
               <div className="flex items-center justify-end gap-2 mb-4">
-                {/* Create form inline */}
-                {showCreateForm ? (
+                <button
+                  onClick={() => setShowCreateForm((v) => !v)}
+                  className="shrink-0 flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  {showCreateForm ? "Close" : "Create"}
+                </button>
+                {showAutoSort ? (
                   <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && createPlaylist()}
-                      placeholder="Playlist name…"
-                      autoFocus
-                      className="w-40 rounded-lg border border-primary/50 bg-muted px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus:border-primary"
-                    />
+                    <span className="text-xs text-muted-foreground hidden sm:inline">
+                      Sort library tracks into BPM folders
+                    </span>
+                    {(() => {
+                      const ap = playlists.find((p) => p._id === activeId);
+                      const apHasRange = ap?.bpmMin != null && ap?.bpmMax != null;
+                      return apHasRange ? (
+                        <button
+                          onClick={() => autoSortTracks("active")}
+                          disabled={autoSortBusy}
+                          className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                        >
+                          {autoSortBusy ? "Sorting…" : `Fill ${ap!.name}`}
+                        </button>
+                      ) : null;
+                    })()}
                     <button
-                      onClick={createPlaylist}
-                      disabled={!newName.trim()}
-                      className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                      onClick={() => autoSortTracks("all")}
+                      disabled={autoSortBusy}
+                      className={`rounded-lg px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-40 ${playlists.find((p) => p._id === activeId)?.bpmMin != null ? "border border-border text-foreground hover:bg-accent" : "bg-primary text-primary-foreground"}`}
                     >
-                      Create
+                      {autoSortBusy ? "Sorting…" : "Fill all folders"}
                     </button>
                     <button
-                      onClick={() => setShowCreateForm(false)}
+                      onClick={() => setShowAutoSort(false)}
                       className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       Cancel
@@ -585,16 +714,48 @@ export default function PlaylistsContent({
                   </div>
                 ) : (
                   <button
-                    onClick={() => setShowCreateForm(true)}
-                    className="shrink-0 flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                    onClick={() => setShowAutoSort(true)}
+                    className="shrink-0 flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-accent"
                   >
-                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M12 5v14M5 12h14" />
+                    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z" />
                     </svg>
-                    Create
+                    Auto-sort
                   </button>
                 )}
               </div>
+
+              {showCreateForm && (
+                <PlaylistFormCard
+                  title="New playlist"
+                  name={newName}
+                  onNameChange={setNewName}
+                  min={newBpmMin}
+                  onMinChange={setNewBpmMin}
+                  max={newBpmMax}
+                  onMaxChange={setNewBpmMax}
+                  onSubmit={createPlaylist}
+                  onCancel={() => setShowCreateForm(false)}
+                  submitLabel="Create"
+                  canSubmit={!!newName.trim() && !!(newBpmMin.trim() && newBpmMax.trim())}
+                />
+              )}
+
+              {editTarget && (
+                <PlaylistFormCard
+                  title="Edit playlist"
+                  name={editName}
+                  onNameChange={setEditName}
+                  min={editBpmMin}
+                  onMinChange={setEditBpmMin}
+                  max={editBpmMax}
+                  onMaxChange={setEditBpmMax}
+                  onSubmit={saveEdit}
+                  onCancel={() => setEditTarget(null)}
+                  submitLabel={editBusy ? "Saving…" : "Save"}
+                  canSubmit={!!editName.trim() && !!(editBpmMin.trim() && editBpmMax.trim()) && !editBusy}
+                />
+              )}
 
               {/* Search results */}
               {listSearchResults && (
@@ -667,7 +828,7 @@ export default function PlaylistsContent({
 
                   {!isLoading && playlists.length > 0 && (
                     <ul className="track-list">
-                      {playlists.map((p) => (
+                      {playlists.map((p, rowIndex) => (
                         <li
                           key={p._id}
                           className={`group flex items-center gap-3 rounded-xl px-1 transition-all duration-150 ${activeId === p._id ? "bg-primary/8 ring-1 ring-primary/20" : "hover:bg-accent/40"
@@ -681,7 +842,10 @@ export default function PlaylistsContent({
                             </div>
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="truncate text-sm font-semibold text-foreground">{p.name}</span>
-                              <span className="text-xs text-muted-foreground">{p.trackCount} track{p.trackCount !== 1 ? "s" : ""}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {p.trackCount} track{p.trackCount !== 1 ? "s" : ""}
+                                {p.bpmMin != null && p.bpmMax != null && ` · ${p.bpmMin}–${p.bpmMax} BPM`}
+                              </span>
                             </div>
                           </button>
 
@@ -705,7 +869,13 @@ export default function PlaylistsContent({
                             {menuId === p._id && (
                               <>
                                 <div className="fixed inset-0 z-40" onClick={() => setMenuId(null)} />
-                                <div className="absolute right-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl">
+                                <div className={`absolute right-0 z-50 w-44 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl ${rowIndex >= playlists.length - 2 ? "bottom-full mb-1" : "top-full mt-1"}`}>
+                                  <button
+                                    onClick={() => openEdit(p)}
+                                    className="flex w-full px-4 py-2.5 text-left text-sm text-foreground transition-colors hover:bg-accent"
+                                  >
+                                    Edit playlist
+                                  </button>
                                   <button
                                     onClick={() => { setMenuId(null); setConfirmTarget({ id: p._id, name: p.name }); }}
                                     className="flex w-full px-4 py-2.5 text-left text-sm text-red-400 transition-colors hover:bg-accent"
@@ -768,29 +938,53 @@ export default function PlaylistsContent({
           {selectedId && detail && (
             <>
               {/* Detail header */}
-              <div className="flex items-center gap-3 mb-4 flex-wrap">
-                <div>
-                  <p className="text-xs text-muted-foreground">{tracks?.length ?? 0} track{(tracks?.length ?? 0) !== 1 ? "s" : ""}</p>
-                </div>
-                <div className="flex items-center gap-2 ml-auto flex-wrap">
-                  <button
-                    onClick={() => selectMode ? exitSelectMode() : enterSelectMode()}
-                    disabled={linkMode}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${selectMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
-                      } disabled:opacity-40 disabled:cursor-not-allowed`}
-                  >
-                    {selectMode ? "Exit select" : "Select"}
-                  </button>
-                  <button
-                    onClick={() => linkMode ? exitLinkMode() : enterLinkMode()}
-                    disabled={selectMode}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${linkMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
-                      } disabled:opacity-40 disabled:cursor-not-allowed`}
-                  >
-                    {linkMode ? "Exit link" : "Link tracks"}
-                  </button>
-                </div>
-              </div>
+              {(() => {
+                const sel = playlists.find((p) => p._id === selectedId);
+                const hasRange = sel?.bpmMin != null && sel?.bpmMax != null;
+                return (
+                  <div className="mb-5 flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                      <svg viewBox="0 0 24 24" className="h-5 w-5 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-sm font-bold text-foreground">{sel?.name ?? "Playlist"}</h2>
+                      <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>{tracks?.length ?? 0} track{(tracks?.length ?? 0) !== 1 ? "s" : ""}</span>
+                        {hasRange && (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                            {sel!.bpmMin}–{sel!.bpmMax} BPM
+                          </span>
+                        )}
+                        {sel?.autoSort && (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                            Auto-sorted
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button
+                        onClick={() => selectMode ? exitSelectMode() : enterSelectMode()}
+                        disabled={linkMode}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${selectMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
+                          } disabled:opacity-40 disabled:cursor-not-allowed`}
+                      >
+                        {selectMode ? "Exit select" : "Select"}
+                      </button>
+                      <button
+                        onClick={() => linkMode ? exitLinkMode() : enterLinkMode()}
+                        disabled={selectMode}
+                        className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${linkMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
+                          } disabled:opacity-40 disabled:cursor-not-allowed`}
+                      >
+                        {linkMode ? "Exit link" : "Link tracks"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Tracks */}
               {(() => {
@@ -1254,5 +1448,84 @@ function MarqueeTitle({ text, className = "" }: { text: string; className?: stri
         <span className="block truncate">{text}</span>
       )}
     </span>
+  );
+}
+
+/* ── PlaylistFormCard ── */
+function PlaylistFormCard({
+  title,
+  name,
+  onNameChange,
+  min,
+  onMinChange,
+  max,
+  onMaxChange,
+  onSubmit,
+  onCancel,
+  submitLabel,
+  canSubmit,
+}: {
+  title: string;
+  name: string;
+  onNameChange: (v: string) => void;
+  min: string;
+  onMinChange: (v: string) => void;
+  max: string;
+  onMaxChange: (v: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+  submitLabel: string;
+  canSubmit: boolean;
+}) {
+  return (
+    <div className="mb-4 w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-xl">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <div className="mt-4 flex flex-col gap-3">
+        <input
+          value={name}
+          onChange={(e) => onNameChange(e.target.value.replace(/[^a-zA-Z ]/g, "").slice(0, 20))}
+          onKeyDown={(e) => e.key === "Enter" && canSubmit && onSubmit()}
+          placeholder="Playlist name…"
+          autoFocus
+          maxLength={20}
+          className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/50 focus:border-primary"
+        />
+        <div className="flex items-center gap-2">
+          <input
+            value={min}
+            onChange={(e) => onMinChange(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            onKeyDown={(e) => e.key === "Enter" && canSubmit && onSubmit()}
+            placeholder="85"
+            inputMode="numeric"
+            className="w-20 rounded-lg border border-border bg-muted px-2 py-2 text-sm text-center outline-none placeholder:text-muted-foreground/50 focus:border-primary"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <input
+            value={max}
+            onChange={(e) => onMaxChange(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            onKeyDown={(e) => e.key === "Enter" && canSubmit && onSubmit()}
+            placeholder="90"
+            inputMode="numeric"
+            className="w-20 rounded-lg border border-border bg-muted px-2 py-2 text-sm text-center outline-none placeholder:text-muted-foreground/50 focus:border-primary"
+          />
+          <span className="text-xs text-muted-foreground">BPM</span>
+        </div>
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <button
+          onClick={onCancel}
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          Cancel
+        </button>
+        <button
+          onClick={onSubmit}
+          disabled={!canSubmit}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </div>
   );
 }

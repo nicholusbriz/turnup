@@ -41,7 +41,6 @@ export function getUploadSasUrl(blobName: string): {
       permissions: BlobSASPermissions.parse("cw"), // create + write
       startsOn,
       expiresOn,
-      contentType: "application/octet-stream",
     },
     blockBlobClient.credential as StorageSharedKeyCredential
   ).toString();

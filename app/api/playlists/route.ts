@@ -8,7 +8,7 @@ export async function GET() {
     await connectDB();
     const playlists = await Playlist.find({})
       .sort("-createdAt")
-      .select("name trackIds createdAt")
+      .select("name trackIds createdAt autoSort bpmMin bpmMax")
       .lean();
 
     return NextResponse.json({
@@ -16,6 +16,9 @@ export async function GET() {
         _id: p._id,
         name: p.name,
         trackCount: p.trackIds.length,
+        autoSort: !!p.autoSort,
+        bpmMin: p.bpmMin ?? null,
+        bpmMax: p.bpmMax ?? null,
         trackIds: p.trackIds.map((t: unknown) => String(t)),
         createdAt: p.createdAt,
       })),
@@ -34,10 +37,28 @@ export async function POST(req: NextRequest) {
     await connectDB();
     const body = await req.json();
     const name = body.name ? titleCase(String(body.name).trim()) : "";
+    const bpmMin = body.bpmMin != null ? Number(body.bpmMin) : null;
+    const bpmMax = body.bpmMax != null ? Number(body.bpmMax) : null;
+    const hasRange =
+      bpmMin != null && bpmMax != null && Number.isFinite(bpmMin) && Number.isFinite(bpmMax);
+    if (
+      !hasRange ||
+      bpmMin! < 1 ||
+      bpmMax! > 400 ||
+      bpmMin! >= bpmMax!
+    ) {
+      return NextResponse.json(
+        { error: "A valid BPM range is required (min < max, 1-400)" },
+        { status: 400 }
+      );
+    }
     if (!name) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
-    const playlist = await Playlist.create({ name });
+    const playlist = await Playlist.create({
+      name,
+      ...(hasRange ? { bpmMin: bpmMin!, bpmMax: bpmMax!, autoSort: true } : {}),
+    });
     return NextResponse.json({ playlist }, { status: 201 });
   } catch (err) {
     console.error("POST /api/playlists failed:", err);

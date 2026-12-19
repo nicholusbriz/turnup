@@ -135,6 +135,7 @@ export default function SiteShell() {
   const switchTab = (id: TabId) => {
     setActive(id);
     setNavOpen(false);
+    window.dispatchEvent(new CustomEvent("atbriz:tab-changed", { detail: id }));
   };
 
   useEffect(() => {
@@ -147,8 +148,7 @@ export default function SiteShell() {
     const tabHandler = (e: Event) => {
       const detail = (e as CustomEvent<TabId>).detail;
       if (tabs.some((t) => t.id === detail)) {
-        setActive(detail);
-        setNavOpen(false);
+        switchTab(detail);
       }
     };
     window.addEventListener("atbriz:attach-track", handler);

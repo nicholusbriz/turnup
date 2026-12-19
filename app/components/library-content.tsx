@@ -24,6 +24,8 @@ type PlaylistSummary = {
   name: string;
   trackCount: number;
   trackIds: string[];
+  bpmMin?: number | null;
+  bpmMax?: number | null;
 };
 
 const sorts = [
@@ -206,12 +208,28 @@ export default function LibraryContent({
         {/* Active playlist badge */}
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Library</span>
-          {activePlaylist && (
+        </div>
+
+        {/* Center: hint or active playlist */}
+        <div className="flex flex-1 items-center justify-center gap-1.5 text-center">
+          {activePlaylist ? (
             <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
-              <svg viewBox="0 0 24 24" className="h-3 w-3" fill="currentColor">
+              <svg viewBox="0 0 24 24" className="h-3 w-3 shrink-0" fill="currentColor">
                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
               </svg>
-              <span className="truncate">Active Playlist: {activePlaylist.name}</span>
+              <span className="truncate">
+                {activePlaylist.name}
+                {(() => {
+                  const meta = playlists.find((p) => p._id === activePlaylist.id);
+                  return meta?.bpmMin != null && meta?.bpmMax != null
+                    ? ` (${meta.bpmMin}–${meta.bpmMax} BPM)`
+                    : "";
+                })()}
+              </span>
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              Create &amp; activate a playlist to add tracks
             </span>
           )}
         </div>
@@ -286,7 +304,7 @@ export default function LibraryContent({
                 {q
                   ? "Try a different search."
                   : tracks && tracks.length > 0
-                    ? "All tracks are in playlists."
+                    ? "All tracks are filed in your playlists — open one to view them."
                     : "Head to Upload and add your first track."}
               </p>
             </div>
