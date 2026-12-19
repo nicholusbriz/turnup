@@ -1,28 +1,39 @@
 @import "tailwindcss";
 
+/* ─── Design Tokens ────────────────────────────────────────────────────── */
 :root {
+  color-scheme: dark;
+
+  /* Layout */
+  --sidebar-width: 220px;
+  --sidebar-collapsed-width: 56px;
+  --player-height: 88px;
+  --topbar-height: 64px;
+  --navigation-height: 40px;
+
+  /* Colors */
   --card: #101013;
   --ring: #e3af35;
-  --input: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.10);
   --muted: #17171b;
   --accent: #1c1c21;
-  --border: rgba(255, 255, 255, 0.08);
-  --radius: 0.875rem;
+  --border: rgba(255, 255, 255, 0.10);
+  --radius: 0.75rem;
   --chart-1: #e3af35;
   --chart-2: #c2820a;
   --chart-3: #7a4e05;
   --chart-4: #3a2100;
   --chart-5: #1c1206;
-  --popover: #17171b;
+  --popover: #111115;
   --primary: #e3af35;
-  --sidebar: #101013;
+  --sidebar: #0d0d10;
   --secondary: #17171b;
   --background: #09090b;
   --foreground: #fafafa;
   --destructive: oklch(0.704 0.191 22.216);
   --sidebar-ring: #e3af35;
   --sidebar-accent: #1c1c21;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.07);
   --card-foreground: #fafafa;
   --sidebar-primary: #e3af35;
   --muted-foreground: #a1a1aa;
@@ -33,31 +44,36 @@
   --secondary-foreground: #fafafa;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-primary-foreground: #09090b;
+  --bpm-slow: #38bdf8;
+  --bpm-mid-low: #22d3ee;
+  --bpm-mid: #34d399;
+  --bpm-high: #fbbf24;
+  --bpm-fast: #fb7185;
 }
 
 .dark {
   --card: #101013;
   --ring: #e3af35;
-  --input: rgba(255, 255, 255, 0.14);
+  --input: rgba(255, 255, 255, 0.10);
   --muted: #17171b;
   --accent: #1c1c21;
-  --border: rgba(255, 255, 255, 0.08);
-  --radius: 0.875rem;
+  --border: rgba(255, 255, 255, 0.10);
+  --radius: 0.75rem;
   --chart-1: #e3af35;
   --chart-2: #c2820a;
   --chart-3: #7a4e05;
   --chart-4: #3a2100;
   --chart-5: #1c1206;
-  --popover: #17171b;
+  --popover: #111115;
   --primary: #e3af35;
-  --sidebar: #101013;
+  --sidebar: #0d0d10;
   --secondary: #17171b;
   --background: #09090b;
   --foreground: #fafafa;
   --destructive: oklch(0.704 0.191 22.216);
   --sidebar-ring: #e3af35;
   --sidebar-accent: #1c1c21;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.07);
   --card-foreground: #fafafa;
   --sidebar-primary: #e3af35;
   --muted-foreground: #a1a1aa;
@@ -68,8 +84,54 @@
   --secondary-foreground: #fafafa;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-primary-foreground: #09090b;
+  --bpm-slow: #38bdf8;
+  --bpm-mid-low: #22d3ee;
+  --bpm-mid: #34d399;
+  --bpm-high: #fbbf24;
+  --bpm-fast: #fb7185;
 }
 
+html[data-theme="light"] {
+  color-scheme: light;
+  --card: #ffffff;
+  --ring: #946200;
+  --input: rgba(25, 32, 43, 0.14);
+  --muted: #e9edf2;
+  --accent: #e7ebf0;
+  --border: rgba(25, 32, 43, 0.12);
+  --chart-1: #946200;
+  --chart-2: #a64b13;
+  --chart-3: #52722a;
+  --chart-4: #28618b;
+  --chart-5: #7152a3;
+  --popover: #ffffff;
+  --primary: #946200;
+  --sidebar: #f8f9fb;
+  --secondary: #edf0f4;
+  --background: #f3f5f8;
+  --foreground: #191c22;
+  --destructive: #b42318;
+  --sidebar-ring: #946200;
+  --sidebar-accent: #e9edf2;
+  --sidebar-border: rgba(25, 32, 43, 0.1);
+  --card-foreground: #191c22;
+  --sidebar-primary: #946200;
+  --muted-foreground: #626b78;
+  --accent-foreground: #222832;
+  --popover-foreground: #191c22;
+  --primary-foreground: #ffffff;
+  --sidebar-foreground: #343b46;
+  --secondary-foreground: #272d36;
+  --sidebar-accent-foreground: #222832;
+  --sidebar-primary-foreground: #ffffff;
+  --bpm-slow: #0369a1;
+  --bpm-mid-low: #0e7490;
+  --bpm-mid: #047857;
+  --bpm-high: #b45309;
+  --bpm-fast: #be123c;
+}
+
+/* ─── Tailwind v4 Theme Mapping ─────────────────────────────────────────── */
 /* eslint-disable-next-line -- @theme is a valid Tailwind CSS v4 at-rule */
 @theme inline {
   --color-card: var(--card);
@@ -78,7 +140,6 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-border: var(--border);
-  --color-radius: var(--radius);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -104,14 +165,133 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-bpm-slow: var(--bpm-slow);
+  --color-bpm-mid-low: var(--bpm-mid-low);
+  --color-bpm-mid: var(--bpm-mid);
+  --color-bpm-high: var(--bpm-high);
+  --color-bpm-fast: var(--bpm-fast);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+/* ─── Base Reset ────────────────────────────────────────────────────────── */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── App Shell Grid ────────────────────────────────────────────────────── */
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) var(--navigation-height) minmax(0, 1fr) var(--player-height);
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-shell-topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.app-shell-player {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
+
+.app-shell-nav {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.app-shell-main {
+  grid-column: 1;
+  grid-row: 3;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ─── Scrollable Content Panel ──────────────────────────────────────────── */
+.panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Dense, consistent rows for track lists across the app. */
+.track-list > * {
+  min-height: 2rem;
+  padding-block: 0.125rem;
+}
+
+.track-list-action {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+/* ─── Scrollbar Styling ─────────────────────────────────────────────────── */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+html[data-theme="light"] .scrollbar-thin {
+  scrollbar-color: rgba(25, 32, 43, 0.24) transparent;
+}
+
+html[data-theme="light"] .scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(25, 32, 43, 0.2);
+}
+
+html[data-theme="light"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(25, 32, 43, 0.34);
+}
+
+/* ─── Marquee Animation ─────────────────────────────────────────────────── */
 @keyframes marquee {
   0% {
     transform: translateX(0);
   }
+
   100% {
     transform: translateX(-33.333%);
   }
@@ -126,17 +306,235 @@
   will-change: transform;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ─── Playing Equalizer Animation ───────────────────────────────────────── */
+@keyframes eq-bar1 {
+
+  0%,
+  100% {
+    height: 4px;
+  }
+
+  50% {
+    height: 14px;
+  }
 }
 
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+@keyframes eq-bar2 {
+
+  0%,
+  100% {
+    height: 10px;
+  }
+
+  33% {
+    height: 4px;
+  }
+
+  66% {
+    height: 14px;
+  }
 }
 
-.scrollbar-hide::-webkit-scrollbar {
+@keyframes eq-bar3 {
+
+  0%,
+  100% {
+    height: 7px;
+  }
+
+  25% {
+    height: 14px;
+  }
+
+  75% {
+    height: 4px;
+  }
+}
+
+.eq-bar-1 {
+  animation: eq-bar1 0.9s ease-in-out infinite;
+}
+
+.eq-bar-2 {
+  animation: eq-bar2 0.75s ease-in-out infinite;
+}
+
+.eq-bar-3 {
+  animation: eq-bar3 1.1s ease-in-out infinite;
+}
+
+/* ─── Mobile Layout ─────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+
+  html,
+  body {
+    overflow: hidden;
+  }
+
+}
+
+/* Mobile: slimmer player strip to preserve content space */
+@media (max-width: 767px) {
+  :root {
+    --player-height: 64px;
+  }
+}
+
+/* ─── Smooth Transitions ────────────────────────────────────────────────── */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.theme-toggle-moon {
   display: none;
+}
+
+html[data-theme="light"] .theme-toggle-sun {
+  display: none;
+}
+
+html[data-theme="light"] .theme-toggle-moon {
+  display: block;
+}
+
+/* Focus ring accessible but not intrusive */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ─── Turntable Deck ────────────────────────────────────────────────────── */
+@keyframes vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-spin {
+  animation: vinyl-spin 1.8s linear infinite;
+}
+
+.vinyl-spin.vinyl-paused {
+  animation-play-state: paused;
+}
+
+.vinyl-platter {
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.10), transparent 60%),
+    repeating-radial-gradient(circle at 50% 50%, #0b0b0d 0px, #141417 1px, #0b0b0d 3px);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 6px 16px rgba(0, 0, 0, 0.65);
+}
+
+.vinyl-label {
+  background: conic-gradient(from 0deg, #e3af35, #c2820a, #7a4e05, #e3af35);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.vinyl-spindle {
+  background: radial-gradient(circle, #d4d4d8 30%, #52525b 100%);
+}
+
+.platter-scrub {
+  touch-action: none;
+  cursor: grab;
+}
+
+.platter-scrub:active {
+  cursor: grabbing;
+}
+
+/* ─── Luxury Lighting Layer ─────────────────────────────────────────────── */
+
+/* Ambient gold wash behind the whole shell */
+.app-shell {
+  background:
+    radial-gradient(1100px 480px at 78% -12%, rgba(227, 175, 53, 0.075), transparent 62%),
+    radial-gradient(900px 420px at -8% 108%, rgba(227, 175, 53, 0.045), transparent 58%),
+    var(--background);
+}
+
+html[data-theme="light"] .app-shell {
+  background:
+    radial-gradient(1100px 480px at 78% -12%, rgba(148, 98, 0, 0.05), transparent 62%),
+    radial-gradient(900px 420px at -8% 108%, rgba(148, 98, 0, 0.035), transparent 58%),
+    var(--background);
+}
+
+/* Glows */
+.text-glow {
+  text-shadow: 0 0 14px rgba(227, 175, 53, 0.45);
+}
+
+.logo-glow {
+  box-shadow: 0 0 14px rgba(227, 175, 53, 0.35);
+}
+
+html[data-theme="light"] .logo-glow {
+  box-shadow: 0 0 12px rgba(148, 98, 0, 0.18);
+}
+
+.glow-primary {
+  box-shadow: 0 0 10px rgba(227, 175, 53, 0.35);
+}
+
+.btn-glow {
+  box-shadow:
+    0 0 0 1px rgba(227, 175, 53, 0.25),
+    0 0 18px rgba(227, 175, 53, 0.30),
+    0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.btn-glow:hover {
+  box-shadow:
+    0 0 0 1px rgba(227, 175, 53, 0.4),
+    0 0 26px rgba(227, 175, 53, 0.5),
+    0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* Deck lit while the record spins */
+.deck-live {
+  filter: drop-shadow(0 0 14px rgba(227, 175, 53, 0.3));
+}
+
+/* Slow sheen drifting across gold label */
+@keyframes label-sheen {
+  0% {
+    opacity: 0.15;
+    transform: translateX(-120%) rotate(8deg);
+  }
+
+  55% {
+    opacity: 0.75;
+  }
+
+  100% {
+    opacity: 0.15;
+    transform: translateX(220%) rotate(8deg);
+  }
+}
+
+.label-sheen {
+  animation: label-sheen 3.6s ease-in-out infinite;
+}
+
+/* Richer scrollbar presence */
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(227, 175, 53, 0.18);
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(227, 175, 53, 0.35);
+}
+
+/* Focus ring becomes a gold halo */
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(227, 175, 53, 0.35), 0 0 12px rgba(227, 175, 53, 0.25);
 }

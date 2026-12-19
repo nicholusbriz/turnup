@@ -4,6 +4,10 @@ import { Playlist } from "@/lib/models/playlist";
 import { Track } from "@/lib/models/track";
 import { getReadSasUrl } from "@/lib/azure";
 import { titleCase } from "@/lib/format";
+import {
+  normalizeTrackParents,
+  serializeTrackParents,
+} from "@/lib/playlist-track-parents";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -19,11 +23,20 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
     const tracks = await Track.find({ _id: { $in: playlist.trackIds } })
       .lean();
     const byId = new Map(tracks.map((t) => [String(t._id), t]));
+    const parents = normalizeTrackParents(playlist.trackParents);
+    const childrenByParent = new Map<string, string[]>();
+    parents.forEach((parentId, childId) => {
+      const children = childrenByParent.get(parentId) ?? [];
+      children.push(childId);
+      childrenByParent.set(parentId, children);
+    });
     const ordered = (playlist.trackIds as unknown[])
       .map((tid) => byId.get(String(tid)))
       .filter((t): t is NonNullable<typeof t> => Boolean(t))
       .map((t) => ({
         ...t,
+        parentTrackId: parents.get(String(t._id)) ?? null,
+        childTrackIds: childrenByParent.get(String(t._id)) ?? [],
         playUrl: t.blobName ? getReadSasUrl(t.blobName) : null,
       }));
 
@@ -54,12 +67,47 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       update.$addToSet = { trackIds: body.add };
     }
     if (body.remove && typeof body.remove === "string") {
-      update.$pull = { trackIds: body.remove };
+      const playlist = await Playlist.findById(id)
+        .select("_id trackIds trackParents __v")
+        .lean();
+      if (!playlist) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+
+      const removedTrackId = body.remove;
+      const parents = normalizeTrackParents(playlist.trackParents);
+      parents.forEach((parentId, childId) => {
+        if (childId === removedTrackId || parentId === removedTrackId) {
+          parents.delete(childId);
+        }
+      });
+
+      const versionFilter =
+        typeof playlist.__v === "number"
+          ? { __v: playlist.__v }
+          : { __v: { $exists: false } };
+      const updatedPlaylist = await Playlist.findOneAndUpdate(
+        { _id: id, ...versionFilter },
+        {
+          $pull: { trackIds: removedTrackId },
+          $set: { trackParents: serializeTrackParents(parents) },
+          $inc: { __v: 1 },
+        },
+        { new: true }
+      ).lean();
+      if (!updatedPlaylist) {
+        return NextResponse.json(
+          { error: "Playlist changed while removing the track. Refresh and try again." },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json({ playlist: updatedPlaylist });
     }
     if (Object.keys(update).length === 0) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
 
+    update.$inc = { __v: 1 };
     const playlist = await Playlist.findByIdAndUpdate(id, update, {
       new: true,
     }).lean();

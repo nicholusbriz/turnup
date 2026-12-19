@@ -23,7 +23,6 @@ const TrackSchema = new Schema(
     fileSize: { type: Number },
     blobName: { type: String },
     blobUrl: { type: String },
-    linkedIds: [{ type: Schema.Types.ObjectId, ref: "Track" }],
   },
   { timestamps: true }
 );

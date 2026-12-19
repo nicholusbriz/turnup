@@ -52,6 +52,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
 
+  const requestPlayback = useCallback((audio: HTMLAudioElement) => {
+    void audio.play().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      console.error("Audio playback could not start:", error);
+      setIsPlaying(false);
+    });
+  }, []);
+
   useEffect(() => {
     const audio = new Audio();
     audioRef.current = audio;
@@ -130,26 +138,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!audio || !track.playUrl) return;
 
     if (currentRef.current?._id === track._id) {
-      if (audio.paused) audio.play();
+      if (audio.paused) requestPlayback(audio);
       else audio.pause();
       return;
     }
 
+    audio.pause();
     audio.src = track.playUrl;
-    audio.play();
+    audio.load();
     currentRef.current = track;
     setCurrent(track);
     setProgress(0);
     setCurrentTime(0);
     setDuration(0);
-  }, []);
+    requestPlayback(audio);
+  }, [requestPlayback]);
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !currentRef.current) return;
-    if (audio.paused) audio.play();
+    if (audio.paused) requestPlayback(audio);
     else audio.pause();
-  }, []);
+  }, [requestPlayback]);
 
   const setQueue = useCallback((tracks: PlayerTrack[]) => {
     queueRef.current = tracks;

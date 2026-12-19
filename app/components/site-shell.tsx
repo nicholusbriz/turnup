@@ -1,55 +1,158 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import HomeContent from "./home-content";
 import UploadContent from "./upload-content";
 import LibraryContent from "./library-content";
 import PlaylistsContent from "./playlists-content";
-import HeaderPlayer from "./header-player";
+import PlayerBar from "./player-bar";
 import { PlayerProvider } from "./player-context";
 import QueryProvider from "./query-provider";
 import type { UploadPrefill } from "./upload-content";
 
 const tabs = [
-  { id: "home", label: "Home" },
-  { id: "library", label: "Library" },
-  { id: "playlists", label: "Playlists" },
-  { id: "upload", label: "Upload" },
+  {
+    id: "home",
+    label: "Discover",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <polyline points="9 22 9 12 15 12 15 22" />
+      </svg>
+    ),
+  },
+  {
+    id: "library",
+    label: "Library",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    ),
+  },
+  {
+    id: "playlists",
+    label: "Playlists",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="8" y1="6" x2="21" y2="6" />
+        <line x1="8" y1="12" x2="21" y2="12" />
+        <line x1="8" y1="18" x2="21" y2="18" />
+        <line x1="3" y1="6" x2="3.01" y2="6" />
+        <line x1="3" y1="12" x2="3.01" y2="12" />
+        <line x1="3" y1="18" x2="3.01" y2="18" />
+      </svg>
+    ),
+  },
+  {
+    id: "upload",
+    label: "Upload",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+    ),
+  },
 ] as const;
 
 type TabId = (typeof tabs)[number]["id"];
+type SearchTabId = Extract<TabId, "home" | "library" | "playlists">;
+type Theme = "dark" | "light";
+
+const applyTheme = (theme: Theme) => {
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+};
 
 export default function SiteShell() {
   const [active, setActive] = useState<TabId>("home");
   const [prefill, setPrefill] = useState<UploadPrefill | null>(null);
+  const [prefillVersion, setPrefillVersion] = useState(0);
+  const [navOpen, setNavOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [playlistSearchName, setPlaylistSearchName] = useState<string | null>(null);
+  const [searchResult, setSearchResult] = useState<{
+    tab: SearchTabId;
+    query: string;
+    count: number;
+  } | null>(null);
+
+  const searchPlaceholder =
+    active === "home"
+      ? "Search Discover…"
+      : active === "library"
+        ? "Search your library…"
+        : active === "playlists"
+          ? playlistSearchName
+            ? `Search in ${playlistSearchName}…`
+            : "Search your playlists…"
+          : "";
+  const updateSearchCount = useCallback(
+    (tab: SearchTabId, count: number | null) => {
+      if (active !== tab) return;
+      if (!searchQuery.trim() || count === null) {
+        setSearchResult(null);
+        return;
+      }
+      setSearchResult({ tab, query: searchQuery.trim(), count });
+    },
+    [active, searchQuery]
+  );
+  const reportDiscoverCount = useCallback(
+    (count: number | null) => updateSearchCount("home", count),
+    [updateSearchCount]
+  );
+  const reportLibraryCount = useCallback(
+    (count: number | null) => updateSearchCount("library", count),
+    [updateSearchCount]
+  );
+  const reportPlaylistCount = useCallback(
+    (count: number | null) => updateSearchCount("playlists", count),
+    [updateSearchCount]
+  );
+  const visibleSearchCount =
+    searchResult?.tab === active && searchResult.query === searchQuery.trim()
+      ? searchResult.count
+      : null;
 
   useEffect(() => {
-    const saved = localStorage.getItem("atbriz:tab") as TabId | null;
-    if (saved && tabs.some((t) => t.id === saved)) setActive(saved);
+    const savedTheme = window.localStorage.getItem("atbriz:theme");
+    applyTheme(savedTheme === "light" ? "light" : "dark");
   }, []);
+
+  const toggleTheme = () => {
+    const nextTheme: Theme =
+      document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    applyTheme(nextTheme);
+    window.localStorage.setItem("atbriz:theme", nextTheme);
+  };
 
   const switchTab = (id: TabId) => {
     setActive(id);
-    localStorage.setItem("atbriz:tab", id);
+    setNavOpen(false);
   };
 
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<UploadPrefill>).detail;
       setPrefill(detail);
-      switchTab("upload");
+      setPrefillVersion((version) => version + 1);
+      setActive("upload");
     };
-    window.addEventListener("atbriz:attach-track", handler);
-
     const tabHandler = (e: Event) => {
       const detail = (e as CustomEvent<TabId>).detail;
       if (tabs.some((t) => t.id === detail)) {
-        switchTab(detail);
+        setActive(detail);
+        setNavOpen(false);
       }
     };
+    window.addEventListener("atbriz:attach-track", handler);
     window.addEventListener("atbriz:switch-tab", tabHandler);
-
     return () => {
       window.removeEventListener("atbriz:attach-track", handler);
       window.removeEventListener("atbriz:switch-tab", tabHandler);
@@ -59,63 +162,196 @@ export default function SiteShell() {
   return (
     <PlayerProvider>
       <QueryProvider>
-      <div className="flex flex-1 flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="flex items-center gap-4 px-6 py-5 sm:px-10">
-          <div className="relative group">
-            <div className="absolute -inset-1 rounded-full bg-gradient-to-r from-primary/50 to-primary/20 blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
-            <Image
-              src="/atbriz-logo.png"
-              alt="Atbriz DJ logo"
-              width={52}
-              height={52}
-              className="relative rounded-full ring-2 ring-border/50"
-              priority
-            />
-          </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-2xl font-bold tracking-tight">
-              ATBRIZ
-              <span className="bg-gradient-to-r from-primary to-primary/80 bg-clip-text text-transparent text-sm align-bottom ml-1">
-                DJ
+        <div className="app-shell">
+
+          {/* ── Global title bar (all screens) ──────────────────────────── */}
+          <header
+            className="app-shell-topbar relative z-50 flex items-center justify-between bg-sidebar px-3 md:px-5"
+            style={{ height: "var(--topbar-height)" }}
+          >
+            <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+              <Image
+                src="/atbriz-logo.png"
+                alt="Atbriz DJ logo"
+                width={32}
+                height={32}
+                className="logo-glow h-8 w-8 shrink-0 rounded-full ring-1 ring-primary/40"
+                priority
+              />
+              <span className="flex flex-col leading-none">
+                <span className="whitespace-nowrap text-base font-bold tracking-[0.2em] text-foreground md:text-sm">
+                  ATBRIZ
+                  <span className="text-glow ml-1.5 text-[11px] font-semibold tracking-[0.25em] text-primary/80 md:text-[10px]">
+                    DJ
+                  </span>
+                </span>
+                <span className="mt-1 text-[10px] font-medium tracking-[0.18em] text-muted-foreground md:text-[9px]">
+                  FOMO Vibes
+                </span>
               </span>
-            </span>
+            </div>
+
+            {active !== "upload" && (
+              <div className="mx-2 flex min-w-0 flex-1 justify-center md:mx-6">
+                <div className="flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input
+                    type="text"
+                    aria-label={searchPlaceholder}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={searchPlaceholder}
+                    className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted-foreground/50"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery("")}
+                      aria-label="Clear search"
+                      className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                      </svg>
+                    </button>
+                  )}
+                  {visibleSearchCount !== null && (
+                    <span
+                      aria-live="polite"
+                      className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground"
+                    >
+                      {visibleSearchCount} {visibleSearchCount === 1 ? "track" : "tracks"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className={`flex shrink-0 items-center gap-1 ${active === "upload" ? "ml-auto" : ""}`}>
+              <button
+                onClick={toggleTheme}
+                aria-label="Toggle light and dark theme"
+                title="Toggle light and dark theme"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <svg viewBox="0 0 24 24" className="theme-toggle-sun h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+                <svg viewBox="0 0 24 24" className="theme-toggle-moon h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+                </svg>
+              </button>
+
+              {/* Hamburger — opens navigation on all screen sizes */}
+              <button
+                onClick={() => setNavOpen((v) => !v)}
+                aria-label="Toggle navigation"
+                aria-expanded={navOpen}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                {navOpen ? (
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                  </svg>
+                )}
+              </button>
+            </div>
+
+            {/* ── Dropdown nav — clean strip below the title bar ── */}
+            {navOpen && (
+              <nav className="absolute right-0 top-full z-50 w-60 overflow-hidden border-b border-sidebar-border bg-sidebar shadow-lg">
+                <div className="flex flex-col gap-0.5 px-2 py-2">
+                  {tabs.map((tab) => {
+                    const isActive = active === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        onClick={() => switchTab(tab.id)}
+                        className={`relative flex items-center gap-3 px-3 py-3 text-sm font-medium transition-colors duration-150 ${isActive
+                          ? "bg-primary/10 text-primary"
+                          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                          }`}
+                      >
+                        {isActive && (
+                          <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary" />
+                        )}
+                        {tab.icon}
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </nav>
+            )}
+          </header>
+
+          {/* ── Primary navigation ──────────────────────────────────────── */}
+          <nav
+            aria-label="Primary navigation"
+            className="app-shell-nav flex items-center justify-around border-b border-sidebar-border bg-sidebar px-1"
+          >
+            {tabs.map((tab) => {
+              const isActive = active === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => switchTab(tab.id)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex h-full flex-1 items-center justify-center gap-1.5 px-1 text-[11px] font-medium transition-colors ${isActive ? "text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                    }`}
+                >
+                  <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">{tab.icon}</span>
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* ── Main content area ────────────────────────────────────────── */}
+          <main className="app-shell-main">
+            <div className="relative flex-1 min-h-0">
+              <div className={`absolute inset-0 ${active === "home" ? "block" : "hidden"}`}>
+                <HomeContent
+                  searchQuery={searchQuery}
+                  onSearchResultCountChange={reportDiscoverCount}
+                />
+              </div>
+              <div className={`absolute inset-0 ${active === "library" ? "block" : "hidden"}`}>
+                <LibraryContent
+                  searchQuery={searchQuery}
+                  onSearchResultCountChange={reportLibraryCount}
+                />
+              </div>
+              <div className={`absolute inset-0 ${active === "playlists" ? "block" : "hidden"}`}>
+                <PlaylistsContent
+                  searchQuery={searchQuery}
+                  onSearchScopeChange={setPlaylistSearchName}
+                  onSearchResultCountChange={reportPlaylistCount}
+                />
+              </div>
+              <div className={`absolute inset-0 ${active === "upload" ? "block" : "hidden"}`}>
+                <UploadContent key={prefillVersion} prefill={prefill} />
+              </div>
+            </div>
+
+          </main>
+
+          {/* ── Player dock ──────────────────────────────────────────────── */}
+          <div className="app-shell-player">
+            <PlayerBar />
           </div>
-          <div className="flex-1"></div>
-          <HeaderPlayer />
+
         </div>
-        <nav className="flex items-center gap-1 px-6 sm:px-10">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => switchTab(tab.id)}
-              className={`relative px-5 py-3 text-sm font-medium transition-all duration-200 ${
-                active === tab.id
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground/80"
-              }`}
-            >
-              {active === tab.id && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-primary via-primary/80 to-primary rounded-full"></span>
-              )}
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      </header>
-
-      {active === "home" && <HomeContent />}
-      {active === "library" && <LibraryContent />}
-      {active === "playlists" && <PlaylistsContent />}
-      {active === "upload" && (
-        <UploadContent prefill={prefill} onPrefillDone={() => setPrefill(null)} />
-      )}
-
-      <footer className="border-t border-border/50 px-6 py-8 text-center text-sm text-muted-foreground sm:px-10">
-        <p>&copy; 2026 Atbriz AJ — Atbriz DJ</p>
-      </footer>
-      </div>
       </QueryProvider>
-    </PlayerProvider>
+    </PlayerProvider >
   );
 }

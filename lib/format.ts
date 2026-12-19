@@ -16,3 +16,12 @@ export const normalizeBpm = (bpm: number) => {
   while (b < 65) b *= 2;
   return Math.round(b);
 };
+
+export const getBpmColorClass = (bpm?: number) => {
+  if (bpm == null) return "text-muted-foreground";
+  if (bpm < 90) return "text-bpm-slow";
+  if (bpm < 110) return "text-bpm-mid-low";
+  if (bpm < 120) return "text-bpm-mid";
+  if (bpm < 130) return "text-bpm-high";
+  return "text-bpm-fast";
+};

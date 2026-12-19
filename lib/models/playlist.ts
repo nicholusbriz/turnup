@@ -10,6 +10,11 @@ const PlaylistSchema = new Schema(
       set: titleCase,
     },
     trackIds: [{ type: Schema.Types.ObjectId, ref: "Track" }],
+    trackParents: {
+      type: Map,
+      of: { type: Schema.Types.ObjectId, ref: "Track" },
+      default: {},
+    },
   },
   { timestamps: true }
 );
