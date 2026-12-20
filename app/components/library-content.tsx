@@ -6,6 +6,12 @@ import { getBpmColorClass } from "@/lib/format";
 import { matchesTrackSearch } from "@/lib/track-search";
 import { usePlayer } from "./player-context";
 import TrackColumnHeader from "./track-column-header";
+import {
+  DownloadApiError,
+  fetchAndSaveDownload,
+  getTrackDownloadUrl,
+} from "@/lib/download-client";
+import DownloadLimitDialog from "./download-limit-dialog";
 
 type Track = {
   _id: string;
@@ -43,6 +49,8 @@ export default function LibraryContent({
   onSearchResultCountChange: (count: number | null) => void;
 }) {
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [sort, setSort] = useState<string>("-createdAt");
   const [menuId, setMenuId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -51,9 +59,19 @@ export default function LibraryContent({
   const [control, setControl] = useState<string>("-createdAt");
   const [activePlaylist, setActivePlaylist] = useState<{ id: string; name: string } | null>(null);
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
+
+  const { data: me } = useQuery<{ user: { role: string } | null }>({
+    queryKey: ["auth-me"],
+    queryFn: async () => {
+      const r = await fetch("/api/auth/me");
+      if (!r.ok) throw new Error();
+      return r.json();
+    },
+  });
+  const isAdmin = me?.user?.role === "super-admin";
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError } = useQuery<{ tracks: Track[] }>({
+  const { data, isLoading, isError, isFetching } = useQuery<{ tracks: Track[] }>({
     queryKey: ["tracks", sort],
     queryFn: async () => {
       const r = await fetch(`/api/tracks?sort=${sort}`);
@@ -119,22 +137,28 @@ export default function LibraryContent({
     refreshPlaylists();
   };
 
+  const showNotice = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(null), 4500);
+  };
+
   const downloadTrack = async (track: Track) => {
     if (!track.playUrl) return;
     try {
-      const res = await fetch(track.playUrl);
-      if (!res.ok) throw new Error();
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = track.fileName || `${track.title}.mp3`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError("Download failed.");
+      const info = await getTrackDownloadUrl(track._id);
+      await fetchAndSaveDownload(
+        info,
+        track._id,
+        track.fileName || `${track.title}.mp3`
+      );
+    } catch (err) {
+      if (err instanceof DownloadApiError && err.reason === "limit") {
+        setLimitMsg(err.message);
+      } else {
+        showNotice(
+          err instanceof DownloadApiError ? err.message : "Download failed."
+        );
+      }
     }
   };
 
@@ -236,6 +260,26 @@ export default function LibraryContent({
 
         {/* Sort + Controls */}
         <div className="flex shrink-0 items-center gap-2">
+          <button
+            onClick={refresh}
+            disabled={isFetching}
+            aria-label="Refresh library"
+            title="Refresh"
+            className="shrink-0 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+          </button>
           <select
             value={control}
             onChange={(e) => { setControl(e.target.value); setSort(e.target.value); }}
@@ -399,6 +443,7 @@ export default function LibraryContent({
                         )}
                       </button>
 
+                      {isAdmin && (
                       <button
                         onClick={() => setMenuId(menuOpen ? null : track._id)}
                         aria-label="Options"
@@ -410,8 +455,9 @@ export default function LibraryContent({
                           <circle cx="12" cy="19" r="1.6" />
                         </svg>
                       </button>
+                      )}
 
-                      {menuOpen && (
+                      {isAdmin && menuOpen && (
                         <>
                           <div className="fixed inset-0 z-40" onClick={closeMenu} />
                           <div className="absolute right-0 top-full z-50 mt-1 w-52 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl">
@@ -503,6 +549,15 @@ export default function LibraryContent({
           </div>
         </div>
       )}
+
+      {/* Download notice toast */}
+      {notice && (
+        <div className="fixed bottom-20 left-1/2 z-70 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border border-border bg-popover px-4 py-3 text-center text-sm shadow-2xl">
+          {notice}
+        </div>
+      )}
+
+      <DownloadLimitDialog message={limitMsg} onClose={() => setLimitMsg(null)} />
     </div>
   );
 }

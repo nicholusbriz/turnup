@@ -45,11 +45,11 @@ function resampleLinear(input, fromRate, toRate) {
   return out;
 }
 
-// Fold obvious octave errors into the DJ-friendly 70-175 BPM range
+// Fold tempo into the 65-130 range (matches lib/format normalizeBpm)
 function normalizeBpm(bpm) {
   var result = bpm;
-  while (result < 70) result *= 2;
-  while (result > 175) result /= 2;
+  while (result < 65) result *= 2;
+  while (result > 130) result /= 2;
   return Math.round(result);
 }
 

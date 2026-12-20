@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getBpmColorClass } from "@/lib/format";
 import { matchesTrackSearch } from "@/lib/track-search";
 import { usePlayer } from "./player-context";
 import TrackColumnHeader from "./track-column-header";
+import {
+  DownloadApiError,
+  fetchAndSaveDownload,
+  getTrackDownloadUrl,
+} from "@/lib/download-client";
+import DownloadLimitDialog from "./download-limit-dialog";
 
 type Track = {
   _id: string;
@@ -31,6 +37,8 @@ export default function HomeContent({
   onSearchResultCountChange: (count: number | null) => void;
 }) {
   const { current, isPlaying: playerPlaying, play } = usePlayer();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [limitMsg, setLimitMsg] = useState<string | null>(null);
 
   const { data, isLoading, isError } = useQuery<{ tracks: Track[] }>({
     queryKey: ["tracks", "-createdAt"],
@@ -61,19 +69,21 @@ export default function HomeContent({
   const downloadTrack = async (track: Track) => {
     if (!track.playUrl) return;
     try {
-      const res = await fetch(track.playUrl);
-      if (!res.ok) throw new Error();
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = track.fileName || `${track.title}.mp3`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      console.error("Download failed");
+      const info = await getTrackDownloadUrl(track._id);
+      await fetchAndSaveDownload(
+        info,
+        track._id,
+        track.fileName || `${track.title}.mp3`
+      );
+    } catch (err) {
+      if (err instanceof DownloadApiError && err.reason === "limit") {
+        setLimitMsg(err.message);
+      } else {
+        setNotice(
+          err instanceof DownloadApiError ? err.message : "Download failed."
+        );
+        setTimeout(() => setNotice(null), 4500);
+      }
     }
   };
 
@@ -215,6 +225,15 @@ export default function HomeContent({
           </>
         )}
       </div>
+
+      {/* Download notice toast */}
+      {notice && (
+        <div className="fixed bottom-20 left-1/2 z-70 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border border-border bg-popover px-4 py-3 text-center text-sm shadow-2xl">
+          {notice}
+        </div>
+      )}
+
+      <DownloadLimitDialog message={limitMsg} onClose={() => setLimitMsg(null)} />
     </div>
   );
 }

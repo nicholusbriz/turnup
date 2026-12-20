@@ -66,7 +66,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     if (body.add && typeof body.add === "string") {
       update.$addToSet = { trackIds: body.add };
     }
-    if (body.remove && typeof body.remove === "string") {
+    const removeIds = Array.isArray(body.remove)
+      ? body.remove.filter((v: unknown): v is string => typeof v === "string")
+      : typeof body.remove === "string"
+        ? [body.remove]
+        : [];
+    if (removeIds.length > 0) {
       const playlist = await Playlist.findById(id)
         .select("_id trackIds trackParents __v")
         .lean();
@@ -74,10 +79,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
         return NextResponse.json({ error: "Not found" }, { status: 404 });
       }
 
-      const removedTrackId = body.remove;
+      const removeSet = new Set(removeIds);
       const parents = normalizeTrackParents(playlist.trackParents);
       parents.forEach((parentId, childId) => {
-        if (childId === removedTrackId || parentId === removedTrackId) {
+        if (removeSet.has(childId) || removeSet.has(parentId)) {
           parents.delete(childId);
         }
       });
@@ -89,7 +94,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       const updatedPlaylist = await Playlist.findOneAndUpdate(
         { _id: id, ...versionFilter },
         {
-          $pull: { trackIds: removedTrackId },
+          $pull: { trackIds: { $in: removeIds } },
           $set: { trackParents: serializeTrackParents(parents) },
           $inc: { __v: 1 },
         },

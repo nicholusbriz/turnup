@@ -6,6 +6,13 @@ import { getBpmColorClass } from "@/lib/format";
 import { matchesTrackSearch } from "@/lib/track-search";
 import { usePlayer } from "./player-context";
 import TrackColumnHeader from "./track-column-header";
+import {
+  DownloadApiError,
+  fetchAndSaveDownload,
+  getPlaylistDownloadAll,
+  getTrackDownloadUrl,
+} from "@/lib/download-client";
+import DownloadLimitDialog from "./download-limit-dialog";
 
 type Track = {
   _id: string;
@@ -92,6 +99,8 @@ export default function PlaylistsContent({
   const [showAutoSort, setShowAutoSort] = useState(false);
   const [autoSortBusy, setAutoSortBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
   const queryClient = useQueryClient();
@@ -371,45 +380,101 @@ export default function PlaylistsContent({
   const selectAll = () => { if (tracks) setSelected(new Set(tracks.map((t) => t._id))); };
   const deselectAll = () => setSelected(new Set());
 
+  const showNotice = (msg: string) => {
+    setNotice(msg);
+    setTimeout(() => setNotice(null), 4500);
+  };
+
+  const noticeFor = (err: unknown): string =>
+    err instanceof DownloadApiError ? err.message : "Download failed.";
+
+  const handleDownloadError = (err: unknown) => {
+    if (err instanceof DownloadApiError && err.reason === "limit") {
+      setLimitMsg(err.message);
+    } else {
+      showNotice(noticeFor(err));
+    }
+  };
+
+  const downloadOne = async (track: Track) => {
+    const info = await getTrackDownloadUrl(track._id);
+    await fetchAndSaveDownload(
+      info,
+      track._id,
+      track.fileName || `${track.title}.mp3`
+    );
+    await new Promise((r) => setTimeout(r, 400));
+  };
+
   const downloadSelected = async () => {
-    for (const id of [...selected]) {
+    const ids = [...selected];
+    // Selecting every track = bulk download → verified-account endpoint
+    if (selectedId && ids.length === (tracks?.length ?? 0) && ids.length > 1) {
+      try {
+        const { downloads } = await getPlaylistDownloadAll(selectedId);
+        for (const d of downloads) {
+          try {
+            await fetchAndSaveDownload(
+              d,
+              d.id,
+              d.fileName || `${d.title || d.id}.mp3`
+            );
+          } catch {
+            // fetchAndSaveDownload already refunded this track's quota log
+          }
+          await new Promise((r) => setTimeout(r, 300));
+        }
+      } catch (err) {
+        handleDownloadError(err);
+      }
+      exitSelectMode();
+      return;
+    }
+
+    let firstError: unknown = null;
+    for (const id of ids) {
       const track = tracks?.find((t) => t._id === id);
-      if (track?.playUrl) {
-        try {
-          const res = await fetch(track.playUrl);
-          if (!res.ok) continue;
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = track.fileName || `${track.title}.mp3`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-          await new Promise((r) => setTimeout(r, 500));
-        } catch { }
+      if (!track) continue;
+      try {
+        await downloadOne(track);
+      } catch (err) {
+        firstError ??= err;
+        break;
       }
     }
+    if (firstError) handleDownloadError(firstError);
     exitSelectMode();
   };
 
   const downloadTrack = async (track: Track) => {
-    if (!track.playUrl) return;
     try {
-      const res = await fetch(track.playUrl);
-      if (!res.ok) throw new Error();
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = track.fileName || `${track.title}.mp3`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError("Download failed.");
+      await downloadOne(track);
+    } catch (err) {
+      handleDownloadError(err);
+    }
+  };
+
+  const removeSelected = async () => {
+    if (!selectedId || selected.size === 0) return;
+    setError("");
+    try {
+      const r = await fetch(`/api/playlists/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ remove: [...selected] }),
+      });
+      if (!r.ok) {
+        const b = await r.json().catch(() => null);
+        throw new Error(
+          b && typeof b === "object" && "error" in b && typeof b.error === "string"
+            ? b.error
+            : "Could not remove tracks."
+        );
+      }
+      exitSelectMode();
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove tracks.");
     }
   };
 
@@ -642,7 +707,13 @@ export default function PlaylistsContent({
 
         {/* Playlist tabs */}
         <div className="flex gap-1 min-w-0">
-          {playlists.map((p) => (
+          {[...playlists]
+            .sort((a, b) => {
+              const aMin = a.bpmMin ?? Number.MAX_SAFE_INTEGER;
+              const bMin = b.bpmMin ?? Number.MAX_SAFE_INTEGER;
+              return aMin - bMin || a.name.localeCompare(b.name);
+            })
+            .map((p) => (
             <button
               key={p._id}
               onClick={(e) => {
@@ -657,7 +728,9 @@ export default function PlaylistsContent({
                   : "border-border/70 bg-muted/50 text-foreground/80 hover:border-border hover:bg-accent/70 hover:text-foreground"
                 }`}
             >
-              {p.name}
+              {p.bpmMin != null && p.bpmMax != null
+                ? `${p.bpmMin}–${p.bpmMax}`
+                : p.name}
             </button>
           ))}
         </div>
@@ -971,7 +1044,7 @@ export default function PlaylistsContent({
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${selectMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
                           } disabled:opacity-40 disabled:cursor-not-allowed`}
                       >
-                        {selectMode ? "Exit select" : "Select"}
+                        {selectMode ? "Done selecting" : "Select"}
                       </button>
                       <button
                         onClick={() => linkMode ? exitLinkMode() : enterLinkMode()}
@@ -1096,7 +1169,14 @@ export default function PlaylistsContent({
               disabled={selected.size === 0}
               className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              Download All
+              Download
+            </button>
+            <button
+              onClick={removeSelected}
+              disabled={selected.size === 0}
+              className="rounded-lg border border-red-500/50 px-3 py-1.5 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-40"
+            >
+              Remove
             </button>
             <button
               onClick={exitSelectMode}
@@ -1171,6 +1251,15 @@ export default function PlaylistsContent({
       )}
 
       {confirmDialog}
+
+      {/* Download notice toast */}
+      {notice && (
+        <div className="fixed bottom-20 left-1/2 z-70 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl border border-border bg-popover px-4 py-3 text-center text-sm shadow-2xl">
+          {notice}
+        </div>
+      )}
+
+      <DownloadLimitDialog message={limitMsg} onClose={() => setLimitMsg(null)} />
     </div>
   );
 

@@ -6,6 +6,9 @@ import HomeContent from "./home-content";
 import UploadContent from "./upload-content";
 import LibraryContent from "./library-content";
 import PlaylistsContent from "./playlists-content";
+import AccountContent from "./account-content";
+import UsersContent from "./users-content";
+import DownloadsContent from "./downloads-content";
 import PlayerBar from "./player-bar";
 import { PlayerProvider } from "./player-context";
 import QueryProvider from "./query-provider";
@@ -58,9 +61,44 @@ const tabs = [
       </svg>
     ),
   },
+  {
+    id: "account",
+    label: "Account",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+        <circle cx="12" cy="7" r="4" />
+      </svg>
+    ),
+  },
 ] as const;
 
-type TabId = (typeof tabs)[number]["id"];
+const usersTab = {
+  id: "users",
+  label: "Users",
+  icon: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </svg>
+  ),
+} as const;
+
+const downloadsTab = {
+  id: "downloads",
+  label: "Downloads",
+  icon: (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  ),
+} as const;
+
+type TabId = (typeof tabs)[number]["id"] | "users" | "downloads";
 type SearchTabId = Extract<TabId, "home" | "library" | "playlists">;
 type Theme = "dark" | "light";
 
@@ -81,6 +119,12 @@ export default function SiteShell() {
     query: string;
     count: number;
   } | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Bottom nav bar stays clean — extra links live in the hamburger menu only.
+  const bottomTabs = tabs;
+  const accountTab = tabs.find((t) => t.id === "account")!;
+  const menuTabs = [accountTab, usersTab, downloadsTab];
 
   const searchPlaceholder =
     active === "home"
@@ -125,6 +169,27 @@ export default function SiteShell() {
     applyTheme(savedTheme === "light" ? "light" : "dark");
   }, []);
 
+  // Refresh admin status on mount and whenever the tab changes
+  // (login/logout happen on the Account tab).
+  useEffect(() => {
+    const check = async () => {
+      try {
+        const r = await fetch("/api/auth/me");
+        const body = await r.json().catch(() => ({}));
+        setIsAdmin(body?.user?.role === "super-admin");
+      } catch {
+        setIsAdmin(false);
+      }
+    };
+    void check();
+    window.addEventListener("atbriz:tab-changed", check);
+    window.addEventListener("atbriz:auth-changed", check);
+    return () => {
+      window.removeEventListener("atbriz:tab-changed", check);
+      window.removeEventListener("atbriz:auth-changed", check);
+    };
+  }, []);
+
   const toggleTheme = () => {
     const nextTheme: Theme =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
@@ -147,7 +212,7 @@ export default function SiteShell() {
     };
     const tabHandler = (e: Event) => {
       const detail = (e as CustomEvent<TabId>).detail;
-      if (tabs.some((t) => t.id === detail)) {
+      if ((tabs as readonly { id: string }[]).some((t) => t.id === detail) || detail === "users" || detail === "downloads") {
         switchTab(detail);
       }
     };
@@ -169,29 +234,36 @@ export default function SiteShell() {
             className="app-shell-topbar relative z-50 flex items-center justify-between bg-sidebar px-3 md:px-5"
             style={{ height: "var(--topbar-height)" }}
           >
-            <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-              <Image
-                src="/atbriz-logo.png"
-                alt="Atbriz DJ logo"
-                width={32}
-                height={32}
-                className="logo-glow h-8 w-8 shrink-0 rounded-full ring-1 ring-primary/40"
-                priority
-              />
+            <div className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl bg-gradient-to-r from-primary/10 via-card/80 to-primary/5 py-1.5 pl-1.5 pr-3.5 shadow-lg shadow-primary/10">
+              <div className="relative shrink-0">
+                <Image
+                  src="/atbriz-logo.png"
+                  alt="Atbriz DJ logo"
+                  width={32}
+                  height={32}
+                  className="logo-glow h-8 w-8 rounded-full ring-2 ring-primary/50 shadow-md shadow-primary/40"
+                  priority
+                />
+                <span className="absolute -bottom-0.5 -right-0.5 flex h-3 items-end gap-px">
+                  <span className="eq-bar-1 w-0.5 rounded-full bg-primary" style={{ height: "60%" }} />
+                  <span className="eq-bar-2 w-0.5 rounded-full bg-primary" style={{ height: "100%" }} />
+                  <span className="eq-bar-3 w-0.5 rounded-full bg-primary" style={{ height: "40%" }} />
+                </span>
+              </div>
               <span className="flex flex-col leading-none">
                 <span className="whitespace-nowrap text-base font-bold tracking-[0.2em] text-foreground md:text-sm">
                   ATBRIZ
-                  <span className="text-glow ml-1.5 text-[11px] font-semibold tracking-[0.25em] text-primary/80 md:text-[10px]">
+                  <span className="ml-1.5 inline-block rounded-md bg-primary/15 px-1.5 py-0.5 align-middle text-[9px] font-bold tracking-[0.2em] text-primary md:text-[8px]">
                     DJ
                   </span>
                 </span>
-                <span className="mt-1 text-[10px] font-medium tracking-[0.18em] text-muted-foreground md:text-[9px]">
+                <span className="mt-1 text-[10px] font-medium tracking-[0.22em] text-muted-foreground md:text-[9px]">
                   FOMO Vibes
                 </span>
               </span>
             </div>
 
-            {active !== "upload" && (
+            {active !== "upload" && active !== "account" && active !== "users" && active !== "downloads" && (
               <div className="mx-2 flex min-w-0 flex-1 justify-center md:mx-6">
                 <div className="flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
                   <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -200,6 +272,12 @@ export default function SiteShell() {
                   </svg>
                   <input
                     type="text"
+                    name="track-search"
+                    id="track-search"
+                    autoComplete="one-time-code"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
+                    data-form-type="other"
                     aria-label={searchPlaceholder}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -245,7 +323,8 @@ export default function SiteShell() {
                 </svg>
               </button>
 
-              {/* Hamburger — opens navigation on all screen sizes */}
+              {/* Hamburger — admin links only, all screen sizes */}
+              {isAdmin && (
               <button
                 onClick={() => setNavOpen((v) => !v)}
                 aria-label="Toggle navigation"
@@ -264,13 +343,14 @@ export default function SiteShell() {
                   </svg>
                 )}
               </button>
+              )}
             </div>
 
             {/* ── Dropdown nav — clean strip below the title bar ── */}
             {navOpen && (
               <nav className="absolute right-0 top-full z-50 w-60 overflow-hidden border-b border-sidebar-border bg-sidebar shadow-lg">
                 <div className="flex flex-col gap-0.5 px-2 py-2">
-                  {tabs.map((tab) => {
+                  {menuTabs.map((tab) => {
                     const isActive = active === tab.id;
                     return (
                       <button
@@ -297,16 +377,16 @@ export default function SiteShell() {
           {/* ── Primary navigation ──────────────────────────────────────── */}
           <nav
             aria-label="Primary navigation"
-            className="app-shell-nav flex items-center justify-around border-b border-sidebar-border bg-sidebar px-1"
+            className="app-shell-nav scrollbar-hide flex items-center justify-start overflow-x-auto border-b border-sidebar-border bg-sidebar px-1 sm:justify-around"
           >
-            {tabs.map((tab) => {
+            {bottomTabs.map((tab) => {
               const isActive = active === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => switchTab(tab.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`flex h-full flex-1 items-center justify-center gap-1.5 px-1 text-[11px] font-medium transition-colors ${isActive ? "text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  className={`flex h-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-3 text-[11px] font-medium transition-colors sm:flex-1 sm:px-1 ${isActive ? "text-primary" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                     }`}
                 >
                   <span className="shrink-0 [&>svg]:h-4 [&>svg]:w-4">{tab.icon}</span>
@@ -340,6 +420,15 @@ export default function SiteShell() {
               </div>
               <div className={`absolute inset-0 ${active === "upload" ? "block" : "hidden"}`}>
                 <UploadContent key={prefillVersion} prefill={prefill} />
+              </div>
+              <div className={`absolute inset-0 ${active === "account" ? "block" : "hidden"}`}>
+                <AccountContent />
+              </div>
+              <div className={`absolute inset-0 ${active === "users" ? "block" : "hidden"}`}>
+                <UsersContent />
+              </div>
+              <div className={`absolute inset-0 ${active === "downloads" ? "block" : "hidden"}`}>
+                <DownloadsContent />
               </div>
             </div>
 

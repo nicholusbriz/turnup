@@ -8,8 +8,8 @@ export const titleCase = (v: string) =>
 
 export const upperCase = (v: string) => (v ? v.toUpperCase() : v);
 
-// Normalize tempo: 130 and below saved as-is,
-// above 130 -> halve, below 65 -> double (160->80, 131->66, 60->120)
+// Normalize tempo into the 65-130 range:
+// above 130 -> halve, below 65 -> double (160->80, 140->70, 60->120)
 export const normalizeBpm = (bpm: number) => {
   let b = bpm;
   while (b > 130) b /= 2;
