@@ -390,7 +390,7 @@ export default function LibraryContent({
                     )}
 
                     {/* BPM then Key — compact bright mono */}
-                    <span className={`shrink-0 text-left font-mono text-xs font-semibold tabular-nums ${getBpmColorClass(track.bpm)}`}>
+                    <span className={`shrink-0 pl-4 text-left font-mono text-xs font-semibold tabular-nums ${getBpmColorClass(track.bpm)}`}>
                       {track.bpm ?? "--"}
                     </span>
                     <span className="shrink-0 font-mono text-[10px] font-semibold text-primary">

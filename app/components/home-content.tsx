@@ -156,7 +156,7 @@ export default function HomeContent({
                     style={ROW_COLS}
                   >
                     {/* BPM — bright mono */}
-                    <span className={`justify-self-start text-left font-mono text-xs font-semibold tabular-nums ${getBpmColorClass(track.bpm)}`}>
+                    <span className={`justify-self-start pl-4 text-left font-mono text-xs font-semibold tabular-nums ${getBpmColorClass(track.bpm)}`}>
                       {track.bpm ?? "--"}
                     </span>
 

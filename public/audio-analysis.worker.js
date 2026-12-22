@@ -53,36 +53,36 @@ function normalizeBpm(bpm) {
   return Math.round(result);
 }
 
-// Camelot wheel notation: number (1-12) + letter (A=major, B=minor).
-// A key shares its number with its relative major/minor.
-// This is what Serato/Traktor/rekordbox display for harmonic mixing.
+// Camelot wheel notation: number (1-12) + letter.
+// Standard: A = minor keys, B = major keys (8A = A minor, 8B = C major).
+// This is what Serato/Traktor/rekordbox/VirtualDJ display for harmonic mixing.
 var CAMELOT = {
-  // Minor keys (number = relative major's number)
-  "G# minor": "1B", "Ab minor": "1B",
-  "D# minor": "2B", "Eb minor": "2B",
-  "A# minor": "3B", "Bb minor": "3B",
-  "F minor": "4B",
-  "C minor": "5B",
-  "G minor": "6B",
-  "D minor": "7B",
-  "A minor": "8B",
-  "E minor": "9B",
-  "B minor": "10B",
-  "F# minor": "11B", "Gb minor": "11B",
-  "C# minor": "12B", "Db minor": "12B",
-  // Major keys
-  "B major": "1A",
-  "F# major": "2A", "Gb major": "2A",
-  "Db major": "3A", "C# major": "3A",
-  "Ab major": "4A", "G# major": "4A",
-  "Eb major": "5A", "D# major": "5A",
-  "Bb major": "6A", "A# major": "6A",
-  "F major": "7A", "E# major": "7A",
-  "C major": "8A", "B# major": "8A",
-  "G major": "9A",
-  "D major": "10A",
-  "A major": "11A",
-  "E major": "12A", "Fb major": "12A",
+  // Minor keys → A suffix (number = relative major's number)
+  "G# minor": "1A", "Ab minor": "1A",
+  "D# minor": "2A", "Eb minor": "2A",
+  "A# minor": "3A", "Bb minor": "3A",
+  "F minor": "4A",
+  "C minor": "5A",
+  "G minor": "6A",
+  "D minor": "7A",
+  "A minor": "8A",
+  "E minor": "9A",
+  "B minor": "10A",
+  "F# minor": "11A", "Gb minor": "11A",
+  "C# minor": "12A", "Db minor": "12A",
+  // Major keys → B suffix
+  "B major": "1B",
+  "F# major": "2B", "Gb major": "2B",
+  "Db major": "3B", "C# major": "3B",
+  "Ab major": "4B", "G# major": "4B",
+  "Eb major": "5B", "D# major": "5B",
+  "Bb major": "6B", "A# major": "6B",
+  "F major": "7B", "E# major": "7B",
+  "C major": "8B", "B# major": "8B",
+  "G major": "9B",
+  "D major": "10B",
+  "A major": "11B",
+  "E major": "12B", "Fb major": "12B",
 };
 
 // Accept common enharmonic/spelling variants Essentia may emit

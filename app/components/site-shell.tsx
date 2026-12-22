@@ -9,6 +9,7 @@ import PlaylistsContent from "./playlists-content";
 import AccountContent from "./account-content";
 import UsersContent from "./users-content";
 import DownloadsContent from "./downloads-content";
+import NotesContent from "./notes-content";
 import PlayerBar from "./player-bar";
 import { PlayerProvider } from "./player-context";
 import QueryProvider from "./query-provider";
@@ -58,6 +59,19 @@ const tabs = [
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
         <polyline points="17 8 12 3 7 8" />
         <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+    ),
+  },
+  {
+    id: "notes",
+    label: "Notes",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+        <polyline points="10 9 9 9 8 9" />
       </svg>
     ),
   },
@@ -135,7 +149,9 @@ export default function SiteShell() {
           ? playlistSearchName
             ? `Search in ${playlistSearchName}…`
             : "Search your playlists…"
-          : "";
+          : active === "upload"
+            ? "Search your library before uploading…"
+            : "";
   const updateSearchCount = useCallback(
     (tab: SearchTabId, count: number | null) => {
       if (active !== tab) return;
@@ -263,7 +279,7 @@ export default function SiteShell() {
               </span>
             </div>
 
-            {active !== "upload" && active !== "account" && active !== "users" && active !== "downloads" && (
+            {active !== "account" && active !== "users" && active !== "downloads" && active !== "notes" && (
               <div className="mx-2 flex min-w-0 flex-1 justify-center md:mx-6">
                 <div className="flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
                   <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -419,7 +435,10 @@ export default function SiteShell() {
                 />
               </div>
               <div className={`absolute inset-0 ${active === "upload" ? "block" : "hidden"}`}>
-                <UploadContent key={prefillVersion} prefill={prefill} />
+                <UploadContent key={prefillVersion} prefill={prefill} searchQuery={searchQuery} />
+              </div>
+              <div className={`absolute inset-0 ${active === "notes" ? "block" : "hidden"}`}>
+                <NotesContent />
               </div>
               <div className={`absolute inset-0 ${active === "account" ? "block" : "hidden"}`}>
                 <AccountContent />

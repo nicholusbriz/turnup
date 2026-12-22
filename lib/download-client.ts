@@ -59,6 +59,33 @@ export async function getPlaylistDownloadAll(
   return body as { downloads: BulkDownloadItem[] };
 }
 
+/** Fetch an issued download URL as a Blob; refunds quota on failure. */
+export async function fetchBlob(url: string, trackId: string): Promise<Blob> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("File fetch failed");
+    return await res.blob();
+  } catch (err) {
+    void refundDownload(trackId);
+    throw err;
+  }
+}
+
+/** Bundle entries into a ZIP and trigger a browser download. */
+export async function saveZip(
+  entries: { name: string; blob: Blob }[],
+  zipName: string
+): Promise<void> {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  for (const e of entries) zip.file(e.name, e.blob);
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
+  saveRemoteFile(url, zipName);
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  window.dispatchEvent(new CustomEvent("atbriz:downloads-changed"));
+}
+
 /** Report a failed file fetch so the download doesn't count against quota. */
 export async function refundDownload(trackId: string): Promise<void> {
   try {

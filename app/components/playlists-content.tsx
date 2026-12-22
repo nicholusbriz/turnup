@@ -9,8 +9,10 @@ import TrackColumnHeader from "./track-column-header";
 import {
   DownloadApiError,
   fetchAndSaveDownload,
+  fetchBlob,
   getPlaylistDownloadAll,
   getTrackDownloadUrl,
+  saveZip,
 } from "@/lib/download-client";
 import DownloadLimitDialog from "./download-limit-dialog";
 
@@ -102,6 +104,10 @@ export default function PlaylistsContent({
   const [notice, setNotice] = useState<string | null>(null);
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
+  const [zipBusy, setZipBusy] = useState(false);
+  const [zipProgress, setZipProgress] = useState("");
+  const [zipTotal, setZipTotal] = useState(0);
+  const [selDl, setSelDl] = useState<{ done: number; total: number } | null>(null);
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
   const queryClient = useQueryClient();
 
@@ -408,10 +414,12 @@ export default function PlaylistsContent({
 
   const downloadSelected = async () => {
     const ids = [...selected];
-    // Selecting every track = bulk download → verified-account endpoint
-    if (selectedId && ids.length === (tracks?.length ?? 0) && ids.length > 1) {
-      try {
+    setError("");
+    try {
+      // Selecting every track = bulk download → verified-account endpoint
+      if (selectedId && ids.length === (tracks?.length ?? 0) && ids.length > 1) {
         const { downloads } = await getPlaylistDownloadAll(selectedId);
+        setSelDl({ done: 0, total: downloads.length });
         for (const d of downloads) {
           try {
             await fetchAndSaveDownload(
@@ -422,28 +430,33 @@ export default function PlaylistsContent({
           } catch {
             // fetchAndSaveDownload already refunded this track's quota log
           }
+          setSelDl((p) => (p ? { ...p, done: p.done + 1 } : p));
           await new Promise((r) => setTimeout(r, 300));
         }
-      } catch (err) {
-        handleDownloadError(err);
+      } else {
+        const todo = ids
+          .map((id) => tracks?.find((t) => t._id === id))
+          .filter((t): t is Track => !!t);
+        setSelDl({ done: 0, total: todo.length });
+        let firstError: unknown = null;
+        for (const track of todo) {
+          try {
+            await downloadOne(track);
+          } catch (err) {
+            firstError ??= err;
+            break;
+          } finally {
+            setSelDl((p) => (p ? { ...p, done: p.done + 1 } : p));
+          }
+        }
+        if (firstError) handleDownloadError(firstError);
       }
+    } catch (err) {
+      handleDownloadError(err);
+    } finally {
+      setSelDl(null);
       exitSelectMode();
-      return;
     }
-
-    let firstError: unknown = null;
-    for (const id of ids) {
-      const track = tracks?.find((t) => t._id === id);
-      if (!track) continue;
-      try {
-        await downloadOne(track);
-      } catch (err) {
-        firstError ??= err;
-        break;
-      }
-    }
-    if (firstError) handleDownloadError(firstError);
-    exitSelectMode();
   };
 
   const downloadTrack = async (track: Track) => {
@@ -475,6 +488,64 @@ export default function PlaylistsContent({
       refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not remove tracks.");
+    }
+  };
+
+  const downloadZip = async () => {
+    if (!selectedId || !tracks?.length || zipBusy) return;
+    setZipBusy(true);
+    setError("");
+    try {
+      const { downloads } = await getPlaylistDownloadAll(selectedId);
+      setZipTotal(downloads.length);
+      const entries: { name: string; blob: Blob }[] = [];
+      const usedNames = new Set<string>();
+      const named = downloads.map((d) => {
+        let base = d.fileName || `${d.title || d.id}.mp3`;
+        if (usedNames.has(base)) {
+          const dot = base.lastIndexOf(".");
+          const stem = dot > 0 ? base.slice(0, dot) : base;
+          const ext = dot > 0 ? base.slice(dot) : "";
+          base = `${stem} (${d.id.slice(-6)})${ext}`;
+        }
+        usedNames.add(base);
+        return { d, base };
+      });
+      // Fetch in parallel batches — files come straight from Azure, so the
+      // browser can pull several at once without burdening this server.
+      const CONCURRENCY = 4;
+      for (let i = 0; i < named.length; i += CONCURRENCY) {
+        const batch = named.slice(i, i + CONCURRENCY);
+        const results = await Promise.all(
+          batch.map(async ({ d, base }) => {
+            try {
+              const blob = await fetchBlob(d.url, d.id);
+              return { name: base, blob };
+            } catch {
+              return null; // fetchBlob already refunded this track's quota log
+            }
+          })
+        );
+        for (const r of results) if (r) entries.push(r);
+        setZipProgress(`${Math.min(i + CONCURRENCY, named.length)}/${named.length}`);
+      }
+      if (entries.length === 0) {
+        throw new Error("No tracks could be downloaded.");
+      }
+      const pl = playlists.find((p) => p._id === selectedId);
+      const range =
+        pl?.bpmMin != null && pl?.bpmMax != null
+          ? ` ${pl.bpmMin}-${pl.bpmMax}bpm`
+          : "";
+      const zipName = `${(pl?.name ?? "Playlist").replace(/[\\/:*?"<>|]/g, "")}${range}.zip`;
+      await saveZip(entries, zipName);
+      showNotice(`Downloaded ${entries.length} track${entries.length !== 1 ? "s" : ""} as ZIP.`);
+    } catch (err) {
+      handleDownloadError(err);
+    } finally {
+      setZipBusy(false);
+      setZipProgress("");
+      setZipTotal(0);
     }
   };
 
@@ -743,7 +814,11 @@ export default function PlaylistsContent({
           {/* ════ LIST VIEW (no playlist selected) ════ */}
           {!selectedId && (
             <>
-              <div className="flex items-center justify-end gap-2 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <span className="rounded-full border border-border/60 bg-muted/40 px-3 py-1.5 text-xs font-semibold text-foreground">
+                  {allTracks.length} track{allTracks.length !== 1 ? "s" : ""} total
+                </span>
+                <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowCreateForm((v) => !v)}
                   className="shrink-0 flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
@@ -796,6 +871,7 @@ export default function PlaylistsContent({
                     Auto-sort
                   </button>
                 )}
+                </div>
               </div>
 
               {showCreateForm && (
@@ -1015,12 +1091,8 @@ export default function PlaylistsContent({
                 const sel = playlists.find((p) => p._id === selectedId);
                 const hasRange = sel?.bpmMin != null && sel?.bpmMax != null;
                 return (
+                  <>
                   <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                      <svg viewBox="0 0 24 24" className="h-5 w-5 text-primary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
-                      </svg>
-                    </div>
                     <div className="min-w-0 flex-1">
                       <h2 className="truncate text-sm font-bold text-foreground">{sel?.name ?? "Playlist"}</h2>
                       <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
@@ -1039,6 +1111,18 @@ export default function PlaylistsContent({
                     </div>
                     <div className="flex items-center gap-2 shrink-0 flex-wrap">
                       <button
+                        onClick={downloadZip}
+                        disabled={zipBusy || linkMode || selectMode || !tracks?.length}
+                        className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                          <polyline points="7 10 12 15 17 10" />
+                          <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        {zipBusy ? `Zipping… ${zipProgress}` : "ZIP"}
+                      </button>
+                      <button
                         onClick={() => selectMode ? exitSelectMode() : enterSelectMode()}
                         disabled={linkMode}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${selectMode ? "border-primary bg-primary/10 text-primary" : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
@@ -1056,6 +1140,20 @@ export default function PlaylistsContent({
                       </button>
                     </div>
                   </div>
+                  {zipBusy && (
+                    <div className="mb-5 -mt-3">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all duration-300"
+                          style={{ width: `${zipTotal ? Math.round(((parseInt(zipProgress) || 0) / zipTotal) * 100) : 0}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Downloading {zipProgress || `0/${zipTotal}`} tracks…
+                      </p>
+                    </div>
+                  )}
+                  </>
                 );
               })()}
 
@@ -1152,6 +1250,19 @@ export default function PlaylistsContent({
       {/* ── Select mode bar (bottom of panel) ── */}
       {selectMode && selectedId && (
         <div className="flex items-center justify-between gap-2 border-t border-border/60 bg-card px-4 py-3 md:px-6 shrink-0 flex-wrap">
+          {selDl && (
+            <div className="basis-full">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300"
+                  style={{ width: `${selDl.total ? Math.round((selDl.done / selDl.total) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Downloading {selDl.done}/{selDl.total} tracks…
+              </p>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <button
               onClick={selected.size === (tracks?.length ?? 0) ? deselectAll : selectAll}
@@ -1166,10 +1277,10 @@ export default function PlaylistsContent({
           <div className="flex items-center gap-2">
             <button
               onClick={downloadSelected}
-              disabled={selected.size === 0}
+              disabled={selected.size === 0 || !!selDl}
               className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              Download
+              {selDl ? `Downloading ${selDl.done}/${selDl.total}` : "Download"}
             </button>
             <button
               onClick={removeSelected}
@@ -1466,6 +1577,17 @@ export default function PlaylistsContent({
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMenuId(null)} />
               <div className="absolute right-0 top-full z-50 mt-1 w-48 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl">
+                <button
+                  onClick={() => {
+                    setMenuId(null);
+                    window.dispatchEvent(new CustomEvent("atbriz:attach-track", {
+                      detail: { trackId: track._id, title: track.title, artist: track.artist, bpm: track.bpm, key: track.key, hasAudio: !!track.playUrl },
+                    }));
+                  }}
+                  className="flex w-full px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                >
+                  Edit track
+                </button>
                 <button
                   onClick={() => removeTrack(track._id)}
                   className="flex w-full px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent"

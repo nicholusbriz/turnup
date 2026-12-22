@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { analyzeAudioFile } from "@/lib/audio-analysis";
 import { parseFileName } from "@/lib/filename-parse";
+import { matchesTrackSearch } from "@/lib/track-search";
+import { getBpmColorClass } from "@/lib/format";
+import { usePlayer } from "./player-context";
 
 type Status = "idle" | "uploading" | "saving" | "done" | "error";
 
@@ -30,10 +34,22 @@ const getDuration = async (f: File) => {
   }
 };
 
+type Track = {
+  _id: string;
+  title: string;
+  artist?: string;
+  bpm?: number;
+  key?: string;
+  duration?: number;
+  playUrl: string | null;
+};
+
 export default function UploadContent({
   prefill,
+  searchQuery,
 }: {
   prefill?: UploadPrefill | null;
+  searchQuery?: string;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -52,20 +68,43 @@ export default function UploadContent({
   const analysisSeq = useRef(0);
   const lastAutoFilled = useRef<{ bpm: string; key: string } | null>(null);
   const analyzedDuration = useRef<number | null>(null);
+  const { current, isPlaying: playerPlaying, play } = usePlayer();
+  const queryClient = useQueryClient();
 
-  // Auto-reset after successful upload
+  // Existing-library search — shares the Library tab's query cache.
+  const { data: tracksData } = useQuery<{ tracks: Track[] }>({
+    queryKey: ["tracks", "-createdAt"],
+    queryFn: async () => {
+      const r = await fetch("/api/tracks?sort=-createdAt");
+      if (!r.ok) throw new Error("Failed to load tracks");
+      return r.json();
+    },
+  });
+  const sq = (searchQuery ?? "").trim();
+  const matches = sq
+    ? (tracksData?.tracks ?? []).filter((t) => matchesTrackSearch(t, sq)).slice(0, 8)
+    : [];
+  const showResults = !!sq;
+
+  // Auto-reset after successful upload — form clears quickly, but the
+  // "saved" confirmation stays visible for 30 seconds.
   useEffect(() => {
     if (status === "done") {
-      const timer = setTimeout(() => {
-        setStatus("idle");
-        setMessage("");
+      const clearForm = setTimeout(() => {
         setFile(null);
         setForm({ title: "", artist: "", bpm: "", key: "" });
         setAttachTrackId(null);
         setUploadProgress(0);
         if (inputRef.current) inputRef.current.value = "";
       }, 1500);
-      return () => clearTimeout(timer);
+      const clearMsg = setTimeout(() => {
+        setStatus("idle");
+        setMessage("");
+      }, 30000);
+      return () => {
+        clearTimeout(clearForm);
+        clearTimeout(clearMsg);
+      };
     }
   }, [status]);
 
@@ -142,6 +181,64 @@ export default function UploadContent({
   const update = (field: "title" | "artist" | "bpm" | "key", value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
 
+  // Upload an audio file to Azure via SAS; returns blob coordinates.
+  const uploadAudioToAzure = async (audioFile: File) => {
+    setStatus("uploading");
+    setMessage("Preparing upload...");
+    setUploadProgress(0);
+    const sasRes = await fetch("/api/upload-sas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fileName: audioFile.name,
+        bpm: form.bpm ? Number(form.bpm) : undefined,
+        key: form.key,
+        title: form.title,
+        artist: form.artist,
+      }),
+    });
+    if (!sasRes.ok) throw new Error("Failed to get upload URL");
+    const { uploadUrl, blobName, displayName } = await sasRes.json();
+
+    setMessage("Uploading to Azure...");
+    setUploadProgress(0);
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", uploadUrl);
+      xhr.setRequestHeader("x-ms-blob-type", "BlockBlob");
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const percent = Math.round((e.loaded / e.total) * 100);
+          setUploadProgress(percent);
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          const detail = (xhr.responseText || "").slice(0, 300);
+          reject(
+            new Error(
+              `Azure upload failed (HTTP ${xhr.status})${detail ? `: ${detail}` : ""}`
+            )
+          );
+        }
+      };
+
+      xhr.onerror = () =>
+        reject(
+          new Error(
+            "Azure upload failed — network/CORS error. Check the file isn't too large and try again."
+          )
+        );
+      xhr.send(audioFile);
+    });
+
+    return { uploadUrl, blobName, displayName };
+  };
+
   const handleSubmit = async () => {
     if (!attachTrackId && !file) {
       setMessage("Please choose an audio file first.");
@@ -155,10 +252,26 @@ export default function UploadContent({
     }
 
     try {
-      // If editing existing track (attachTrackId exists), only update metadata
+      // Editing an existing track — metadata only, or metadata + new audio
       if (attachTrackId) {
+        let audioPayload: Record<string, unknown> = {};
+        if (file) {
+          const up = await uploadAudioToAzure(file);
+          const duration =
+            analyzedDuration.current ?? (await getDuration(file));
+          audioPayload = {
+            fileName: up.displayName || file.name,
+            mimeType: file.type,
+            fileSize: file.size,
+            duration: duration || undefined,
+            blobName: up.blobName,
+            blobUrl: up.uploadUrl.split("?")[0],
+          };
+        }
+
         setStatus("saving");
         setMessage("Saving track info...");
+        setUploadProgress(100);
         const trackRes = await fetch(`/api/tracks/${attachTrackId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -167,16 +280,23 @@ export default function UploadContent({
             artist: form.artist,
             bpm: form.bpm ? Number(form.bpm) : undefined,
             key: form.key,
+            ...audioPayload,
           }),
         });
         if (!trackRes.ok) throw new Error("Failed to save track");
 
+        void queryClient.invalidateQueries({ queryKey: ["tracks"] });
         setStatus("done");
-        setMessage(`"${form.title}" updated.`);
+        setMessage(
+          file
+            ? `"${form.title}" updated with new audio.`
+            : `"${form.title}" updated.`
+        );
         setFile(null);
         setForm({ title: "", artist: "", bpm: "", key: "" });
         setAttachTrackId(null);
         setUploadProgress(0);
+        analyzedDuration.current = null;
         if (inputRef.current) inputRef.current.value = "";
         return;
       }
@@ -188,79 +308,24 @@ export default function UploadContent({
         return;
       }
       const audioFile: File = file;
+      const up = await uploadAudioToAzure(audioFile);
 
-      // 1. Get a SAS upload URL from our API
-      setStatus("uploading");
-      setMessage("Preparing upload...");
-      setUploadProgress(0);
-      const sasRes = await fetch("/api/upload-sas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fileName: audioFile.name,
-          bpm: form.bpm ? Number(form.bpm) : undefined,
-          key: form.key,
-          title: form.title,
-          artist: form.artist,
-        }),
-      });
-      if (!sasRes.ok) throw new Error("Failed to get upload URL");
-      const { uploadUrl, blobName, displayName } = await sasRes.json();
-
-      // 2. Upload the file directly from the browser to Azure Blob with progress
-      setMessage("Uploading to Azure...");
-      setUploadProgress(0);
-
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", uploadUrl);
-        xhr.setRequestHeader("x-ms-blob-type", "BlockBlob");
-
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) {
-            const percent = Math.round((e.loaded / e.total) * 100);
-            setUploadProgress(percent);
-          }
-        };
-
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve();
-          } else {
-            const detail = (xhr.responseText || "").slice(0, 300);
-            reject(
-              new Error(
-                `Azure upload failed (HTTP ${xhr.status})${detail ? `: ${detail}` : ""}`
-              )
-            );
-          }
-        };
-
-        xhr.onerror = () =>
-          reject(
-            new Error(
-              "Azure upload failed — network/CORS error. Check the file isn't too large and try again."
-            )
-          );
-        xhr.send(audioFile);
-      });
-
-      // 3. Save the metadata to MongoDB
+      // Save the metadata to MongoDB
       setStatus("saving");
       setMessage("Saving track info...");
       setUploadProgress(100);
       const duration =
         analyzedDuration.current ?? (await getDuration(audioFile));
       const payload = {
-        fileName: displayName || audioFile.name,
+        fileName: up.displayName || audioFile.name,
         mimeType: audioFile.type,
         fileSize: audioFile.size,
         duration: duration || undefined,
-        blobName,
-        blobUrl: uploadUrl.split("?")[0],
+        blobName: up.blobName,
+        blobUrl: up.uploadUrl.split("?")[0],
       };
 
-      // 4. Create a new track
+      // Create a new track
       const trackRes = await fetch("/api/tracks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,6 +339,7 @@ export default function UploadContent({
       });
       if (!trackRes.ok) throw new Error("Failed to save track");
 
+      void queryClient.invalidateQueries({ queryKey: ["tracks"] });
       setStatus("done");
       setMessage(`"${form.title}" saved to your library.`);
       setFile(null);
@@ -293,9 +359,8 @@ export default function UploadContent({
 
   return (
     <main className="flex h-full w-full flex-col overflow-y-auto panel-scroll scrollbar-thin">
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-4 sm:px-8 py-8 min-h-0">
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{isEditing ? "Edit Track" : "Upload"}</h2>
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-start px-4 sm:px-8 py-4 min-h-0">
+        <div className="mb-6 flex items-center justify-end">
           {message && (
             <div
               className={`text-sm ${status === "error" ? "text-red-400" : "text-primary"
@@ -305,6 +370,88 @@ export default function UploadContent({
             </div>
           )}
         </div>
+
+        {/* Existing-track search results — same row style as Library */}
+        {showResults && (
+          <div className="mb-4 rounded-xl border border-border/60 bg-card/60">
+            <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {matches.length > 0
+                  ? `${matches.length}${matches.length === 8 ? "+" : ""} existing track${matches.length === 1 ? "" : "s"}`
+                  : "No existing track found"}
+              </p>
+              {matches.length === 0 && (
+                <p className="text-[11px] text-muted-foreground">
+                  Safe to upload — not in your library yet.
+                </p>
+              )}
+            </div>
+            {matches.length > 0 && (
+              <ul className="track-list px-1 py-1">
+                {matches.map((t) => {
+                  const isActive = current?._id === t._id;
+                  const isThisPlaying = isActive && playerPlaying;
+                  const hasSong = !!t.playUrl;
+                  return (
+                    <li
+                      key={t._id}
+                      className={`group flex items-center gap-0.5 rounded-lg px-1 transition-colors ${
+                        isActive ? "bg-primary/8" : "hover:bg-accent/40"
+                      }`}
+                    >
+                      <span className={`shrink-0 text-left font-mono text-xs font-semibold tabular-nums ${getBpmColorClass(t.bpm)}`}>
+                        {t.bpm ?? "--"}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] font-semibold text-primary">
+                        {t.key || "--"}
+                      </span>
+                      <div className="flex min-w-0 flex-1 items-center gap-1">
+                        {isThisPlaying && (
+                          <div className="flex shrink-0 items-end gap-0.5 h-4">
+                            <span className="w-0.5 rounded-full bg-primary eq-bar-1" style={{ minHeight: "2px" }} />
+                            <span className="w-0.5 rounded-full bg-primary eq-bar-2" style={{ minHeight: "2px" }} />
+                            <span className="w-0.5 rounded-full bg-primary eq-bar-3" style={{ minHeight: "2px" }} />
+                          </div>
+                        )}
+                        <span className={`min-w-0 shrink truncate text-sm font-semibold leading-snug ${isActive ? "text-primary" : "text-foreground"}`}>
+                          {t.title}
+                        </span>
+                        {t.artist && (
+                          <span className="max-w-[50%] shrink truncate font-mono text-xs text-muted-foreground">
+                            {t.artist}
+                          </span>
+                        )}
+                      </div>
+                      <div className="ml-auto flex shrink-0 items-center gap-0.5 justify-end">
+                        <button
+                          onClick={() => hasSong && play(t)}
+                          disabled={!hasSong}
+                          aria-label={isThisPlaying ? "Pause" : "Play"}
+                          className={`track-list-action flex items-center justify-center rounded-full transition-all hover:scale-105 disabled:opacity-30 ${
+                            isActive
+                              ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
+                              : "bg-muted text-foreground hover:bg-accent"
+                          }`}
+                        >
+                          {isThisPlaying ? (
+                            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                              <rect x="6" y="4" width="4" height="16" rx="1" />
+                              <rect x="14" y="4" width="4" height="16" rx="1" />
+                            </svg>
+                          ) : (
+                            <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4" fill="currentColor">
+                              <path d="M8 5v14l11-7z" />
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
 
         {/* Compact drop zone */}
         <div

@@ -23,19 +23,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       return NextResponse.json({ error: "Track not found" }, { status: 404 });
     }
 
-    const upstream = await fetch(getReadSasUrl(track.blobName));
-    if (!upstream.ok || !upstream.body) {
-      return NextResponse.json({ error: "File fetch failed" }, { status: 502 });
-    }
-
-    const fileName = track.fileName || `${id}.mp3`;
-    return new Response(upstream.body, {
-      headers: {
-        "Content-Type": upstream.headers.get("Content-Type") ?? "audio/mpeg",
-        "Content-Disposition": `attachment; filename="${encodeURIComponent(fileName)}"`,
-        "Cache-Control": "private, no-store",
-      },
-    });
+    // Redirect to Azure so the browser downloads straight from blob storage —
+    // the file bytes never pass through this server.
+    return NextResponse.redirect(getReadSasUrl(track.blobName));
   } catch (err) {
     console.error("GET /api/tracks/[id]/file failed:", err);
     return NextResponse.json({ error: "Download failed" }, { status: 500 });

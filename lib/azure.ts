@@ -31,8 +31,10 @@ export function getUploadSasUrl(blobName: string): {
   const containerClient = blobServiceClient.getContainerClient(containerName);
   const blockBlobClient = containerClient.getBlockBlobClient(blobName);
 
-  const startsOn = new Date();
-  const expiresOn = new Date(startsOn.getTime() + 15 * 60 * 1000); // 15 min
+  // Backdate startsOn — a few seconds of clock skew vs Azure otherwise
+  // rejects fresh SAS tokens as "not yet valid".
+  const startsOn = new Date(Date.now() - 5 * 60 * 1000);
+  const expiresOn = new Date(Date.now() + 15 * 60 * 1000); // 15 min
 
   const sasToken = generateBlobSASQueryParameters(
     {
@@ -64,8 +66,8 @@ export function getReadSasUrl(blobName: string): string {
   const containerClient = blobServiceClient.getContainerClient(containerName);
   const blockBlobClient = containerClient.getBlockBlobClient(blobName);
 
-  const startsOn = new Date();
-  const expiresOn = new Date(startsOn.getTime() + 60 * 60 * 1000); // 1 hour
+  const startsOn = new Date(Date.now() - 5 * 60 * 1000);
+  const expiresOn = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
   const sasToken = generateBlobSASQueryParameters(
     {

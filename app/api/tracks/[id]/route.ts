@@ -10,6 +10,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     await connectDB();
     const { id } = await params;
+    const existing = await Track.findById(id).select("blobName").lean();
     const text = await req.text();
     const body = text ? JSON.parse(text) : {};
 
@@ -31,6 +32,19 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     if (!track) {
       return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    }
+
+    // Audio was replaced — remove the old blob so it isn't orphaned storage.
+    if (
+      update.blobName &&
+      existing?.blobName &&
+      existing.blobName !== update.blobName
+    ) {
+      try {
+        await deleteBlob(existing.blobName);
+      } catch (err) {
+        console.error("Old blob delete failed:", err);
+      }
     }
 
     return NextResponse.json({ track });
