@@ -105,6 +105,7 @@ export default function PlaylistsContent({
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
   const [zipBusy, setZipBusy] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [zipProgress, setZipProgress] = useState("");
   const [zipTotal, setZipTotal] = useState(0);
   const [selDl, setSelDl] = useState<{ done: number; total: number } | null>(null);
@@ -169,6 +170,15 @@ export default function PlaylistsContent({
     queryClient.invalidateQueries({ queryKey: ["playlists"] });
     queryClient.invalidateQueries({ queryKey: ["playlist", selectedId] });
     queryClient.invalidateQueries({ queryKey: ["tracks"] });
+  };
+
+  const refreshPlaylist = async (id: string) => {
+    setRefreshingId(id);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["playlist", id] }),
+      queryClient.invalidateQueries({ queryKey: ["playlists"] }),
+    ]);
+    setRefreshingId(null);
   };
 
   // Refetch fresh data whenever the user returns to the Playlists tab
@@ -1106,6 +1116,26 @@ export default function PlaylistsContent({
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
                             Auto-sorted
                           </span>
+                        )}
+                        {selectedId && (
+                          <button
+                            onClick={() => void refreshPlaylist(selectedId)}
+                            title="Refresh playlist"
+                            className="flex items-center justify-center rounded-full p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              className={`h-3.5 w-3.5 ${refreshingId === selectedId ? "animate-spin" : ""}`}
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                              <path d="M21 3v6h-6" />
+                            </svg>
+                          </button>
                         )}
                       </div>
                     </div>
