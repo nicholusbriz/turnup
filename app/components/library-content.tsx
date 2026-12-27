@@ -8,8 +8,7 @@ import { usePlayer } from "./player-context";
 import TrackColumnHeader from "./track-column-header";
 import {
   DownloadApiError,
-  fetchAndSaveDownload,
-  getTrackDownloadUrl,
+  downloadTrackOnce,
 } from "@/lib/download-client";
 import DownloadLimitDialog from "./download-limit-dialog";
 
@@ -23,6 +22,9 @@ type Track = {
   fileName: string;
   fileSize?: number;
   playUrl: string | null;
+  parentTrackId?: string | null;
+  featured?: boolean;
+  uploaderId?: string | null;
 };
 
 type PlaylistSummary = {
@@ -56,6 +58,9 @@ export default function LibraryContent({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [linkMode, setLinkMode] = useState(false);
+  const [linkSel, setLinkSel] = useState<Set<string>>(new Set());
+  const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
   const [control, setControl] = useState<string>("-createdAt");
   const [activePlaylist, setActivePlaylist] = useState<{ id: string; name: string } | null>(null);
   const { current, isPlaying: playerPlaying, play, setQueue } = usePlayer();
@@ -145,9 +150,7 @@ export default function LibraryContent({
   const downloadTrack = async (track: Track) => {
     if (!track.playUrl) return;
     try {
-      const info = await getTrackDownloadUrl(track._id);
-      await fetchAndSaveDownload(
-        info,
+      await downloadTrackOnce(
         track._id,
         track.fileName || `${track.title}.mp3`
       );
@@ -178,6 +181,67 @@ export default function LibraryContent({
   const exitSelectMode = () => {
     setSelectMode(false);
     setSelected(new Set());
+    setLinkMode(false);
+    setLinkSel(new Set());
+  };
+
+  const exitLinkMode = () => {
+    setLinkMode(false);
+    setLinkSel(new Set());
+    setLinkSelectionMessage("");
+  };
+
+  const enterLinkMode = () => {
+    setLinkMode(true);
+    setLinkSel(new Set());
+    setLinkSelectionMessage("");
+    setSelectMode(false);
+    setSelected(new Set());
+  };
+
+  const toggleLinkSel = (id: string) => {
+    if (linkSel.has(id)) {
+      setLinkSel((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+      setLinkSelectionMessage("");
+      return;
+    }
+    if (linkSel.size === 0) {
+      if (!filtered?.some((t) => t._id === id)) return;
+      setLinkSel(new Set([id]));
+      setLinkSelectionMessage("");
+      return;
+    }
+    if (!filtered?.some((t) => t._id === id)) return;
+    setLinkSel((prev) => new Set(prev).add(id));
+    setLinkSelectionMessage("");
+  };
+
+  const applyLinks = async (action: "link" | "unlink") => {
+    const ids = [...linkSel];
+    if (ids.length < 2) {
+      setLinkSelectionMessage("Select one parent and at least one track to link.");
+      return;
+    }
+    const [parentId, ...childIds] = ids;
+    setError("");
+    try {
+      const r = await fetch("/api/tracks/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentId, childIds, action }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || "Could not update track links.");
+      exitLinkMode();
+      refresh();
+      refreshPlaylists();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update track links.");
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -219,6 +283,16 @@ export default function LibraryContent({
   });
   const searchResultCount =
     q && tracks && !isLoading && !isError ? filtered?.length ?? 0 : null;
+
+  const selectedParentTrack = filtered?.find(
+    (t) => t._id === [...linkSel][0]
+  );
+  const selectedTracksAreLinked =
+    linkSel.size > 1 &&
+    [...linkSel].slice(1).every((childId) => {
+      const child = filtered?.find((t) => t._id === childId);
+      return child?.parentTrackId === [...linkSel][0];
+    });
 
   useEffect(() => {
     onSearchResultCountChange(searchResultCount);
@@ -290,8 +364,20 @@ export default function LibraryContent({
             ))}
           </select>
 
+          {isAdmin && (
           <button
-            onClick={() => selectMode ? exitSelectMode() : setSelectMode(true)}
+            onClick={() => (linkMode ? exitLinkMode() : enterLinkMode())}
+            className={`shrink-0 px-0 py-0 text-xs font-medium transition-colors focus-visible:underline ${linkMode
+              ? "text-primary"
+              : "text-muted-foreground hover:text-foreground"
+              }`}
+          >
+            {linkMode ? "Done" : "Link"}
+          </button>
+          )}
+
+          <button
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
             className={`shrink-0 px-0 py-0 text-xs font-medium transition-colors focus-visible:underline ${selectMode
               ? "text-primary"
               : "text-muted-foreground hover:text-foreground"
@@ -364,22 +450,23 @@ export default function LibraryContent({
                 const hasSong = !!track.playUrl;
                 const menuOpen = menuId === track._id;
                 const isSelected = selected.has(track._id);
+                const isLinkSel = linkSel.has(track._id);
 
                 return (
                   <li
                     key={track._id}
-                    onClick={selectMode ? () => toggleSelect(track._id) : undefined}
-                    className={`group flex items-center gap-0.5 rounded-lg px-1 transition-all duration-150 ${selectMode ? "cursor-pointer" : "cursor-default"
-                      } ${isSelected
+                    onClick={linkMode ? () => toggleLinkSel(track._id) : selectMode ? () => toggleSelect(track._id) : undefined}
+                    className={`group flex items-center gap-0.5 rounded-lg px-1 transition-all duration-150 ${linkMode || selectMode ? "cursor-pointer" : "cursor-default"
+                      } ${isSelected || isLinkSel
                         ? "bg-primary/10 ring-1 ring-primary/25"
                         : isActive
                           ? "bg-primary/8"
                           : "hover:bg-accent/40"
                       }`}
                   >
-                    {/* Checkbox — only in select mode */}
-                    {selectMode && (
-                      <span className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border-2 transition-colors ${isSelected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
+                    {/* Checkbox — only in select/link mode */}
+                    {(selectMode || linkMode) && (
+                      <span className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border-2 transition-colors ${isSelected || isLinkSel ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
                         }`}>
                         {isSelected && (
                           <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -396,6 +483,14 @@ export default function LibraryContent({
                     <span className="shrink-0 font-mono text-[10px] font-semibold text-primary">
                       {track.key || "--"}
                     </span>
+                    {track.parentTrackId && (
+                      <span title="Linked to a parent track" className="shrink-0 text-primary/60">
+                        <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                        </svg>
+                      </span>
+                    )}
 
                     {/* Title + artist */}
                     <TrackInfo
@@ -412,18 +507,7 @@ export default function LibraryContent({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
-                        onClick={() => downloadTrack(track)}
-                        disabled={!hasSong || busyId === track._id}
-                        aria-label="Download"
-                        className="track-list-action flex items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-30"
-                      >
-                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                        </svg>
-                      </button>
-
-                      <button
-                        onClick={() => { if (!selectMode) { hasSong && play(track); } }}
+                        onClick={() => { if (!selectMode && !linkMode) { hasSong && play(track); } }}
                         disabled={!hasSong}
                         aria-label={isPlaying ? "Pause" : "Play"}
                         className={`track-list-action flex items-center justify-center rounded-full transition-all hover:scale-105 disabled:opacity-30 ${isActive
@@ -443,11 +527,22 @@ export default function LibraryContent({
                         )}
                       </button>
 
+                      <button
+                        onClick={() => downloadTrack(track)}
+                        disabled={!hasSong || busyId === track._id}
+                        aria-label="Download"
+                        className="track-list-action flex items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-30"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                        </svg>
+                      </button>
+
                       {isAdmin && (
                       <button
                         onClick={() => setMenuId(menuOpen ? null : track._id)}
                         aria-label="Options"
-                        className="track-list-action flex items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+                        className="track-list-action flex items-center justify-center rounded-full text-white transition-all hover:bg-accent"
                       >
                         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
                           <circle cx="12" cy="5" r="1.6" />
@@ -487,6 +582,20 @@ export default function LibraryContent({
                             >
                               Edit track
                             </button>
+                            <button
+                              onClick={async () => {
+                                closeMenu();
+                                await fetch(`/api/tracks/${track._id}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ featured: !track.featured }),
+                                });
+                                refresh();
+                              }}
+                              className="flex w-full px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+                            >
+                              {track.featured ? "Remove from featured" : "Feature track"}
+                            </button>
                             {hasSong && (
                               <button
                                 onClick={() => deleteTrack(track, "track")}
@@ -515,6 +624,62 @@ export default function LibraryContent({
           </>
         )}
       </div>
+
+      {/* ── Link tracks bar ── */}
+      {isAdmin && linkMode && (
+        <div className="flex shrink-0 flex-col gap-2 border-t border-border/60 bg-card px-4 py-3 md:px-6">
+          <div className="flex items-start gap-2">
+            <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-foreground">Link tracks</span>
+                <span className="rounded-full border border-primary/20 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                  {linkSel.size} selected
+                </span>
+              </div>
+              <p aria-live="polite" className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                {linkSel.size === 0 ? (
+                  "Choose a parent track to begin."
+                ) : (
+                  <>
+                    Parent:{" "}
+                    <span className="font-medium text-foreground">
+                      {selectedParentTrack?.title ?? "Selected track"}
+                    </span>
+                    {" · "}
+                    {linkSel.size === 1
+                      ? "Select tracks to add beneath it."
+                      : `${linkSel.size - 1} child track${linkSel.size === 2 ? "" : "s"} selected.`}
+                  </>
+                )}
+              </p>
+              {linkSelectionMessage && (
+                <p role="alert" className="mt-0.5 text-[11px] text-amber-500">{linkSelectionMessage}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            {selectedTracksAreLinked && (
+              <button onClick={() => void applyLinks("unlink")} className="min-h-7 rounded-md border border-border px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+                Unlink tracks
+              </button>
+            )}
+            {linkSel.size > 1 && !selectedTracksAreLinked && (
+              <button onClick={() => void applyLinks("link")} className="min-h-7 rounded-md bg-primary px-2.5 py-1.5 text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90">
+                Link tracks
+              </button>
+            )}
+            <button onClick={exitLinkMode} className="min-h-7 rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
+              Done
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Bulk select bar ── */}
       {selectMode && (

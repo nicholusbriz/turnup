@@ -30,6 +30,7 @@ type PlayerContextValue = {
   toggle: () => void;
   seek: (fraction: number) => void;
   setQueue: (tracks: PlayerTrack[]) => void;
+  playQueue: (tracks: PlayerTrack[]) => void;
   next: () => void;
   prev: () => void;
 };
@@ -46,6 +47,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const currentRef = useRef<PlayerTrack | null>(null);
   const queueRef = useRef<PlayerTrack[]>([]);
+  const autoAdvanceRef = useRef(false);
   const [current, setCurrent] = useState<PlayerTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -99,7 +101,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setDuration(isFinite(audio.duration) ? audio.duration : 0);
       saveDuration();
     };
-    const onEnd = () => setIsPlaying(false);
+    const onEnd = () => {
+      setIsPlaying(false);
+      const q = queueRef.current;
+      if (!autoAdvanceRef.current || !q.length) return;
+      const cur = currentRef.current;
+      const i = cur ? q.findIndex((t) => t._id === cur._id) : -1;
+      const target = q[(i + 1) % q.length] ?? q[0];
+      if (target) play(target);
+    };
     const onPlay = () => setIsPlaying(true);
     const onPause = () => setIsPlaying(false);
     const onError = (e: Event) => {
@@ -137,6 +147,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = audioRef.current;
     if (!audio || !track.playUrl) return;
 
+    if (
+      autoAdvanceRef.current &&
+      !queueRef.current.some((t) => t._id === track._id)
+    ) {
+      autoAdvanceRef.current = false;
+    }
+
     if (currentRef.current?._id === track._id) {
       if (audio.paused) requestPlayback(audio);
       else audio.pause();
@@ -165,13 +182,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     queueRef.current = tracks;
   }, []);
 
+  const playQueue = useCallback(
+    (tracks: PlayerTrack[]) => {
+      const list = tracks.filter((t) => t.playUrl);
+      if (!list.length) return;
+      queueRef.current = list;
+      autoAdvanceRef.current = true;
+      const first = list[0];
+      if (currentRef.current?._id === first._id) {
+        const audio = audioRef.current;
+        if (audio?.paused) requestPlayback(audio);
+        return;
+      }
+      play(first);
+    },
+    [play, requestPlayback]
+  );
+
   const step = useCallback(
     (dir: 1 | -1) => {
       const q = queueRef.current;
       const cur = currentRef.current;
       if (!cur) return;
       const i = q.findIndex((t) => t._id === cur._id);
-      const target = q[i + dir];
+      let target = q[i + dir];
+      if (!target && autoAdvanceRef.current && q.length) {
+        target = dir === 1 ? q[0] : q[q.length - 1];
+      }
       if (target) play(target);
     },
     [play]
@@ -228,6 +265,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         toggle,
         seek,
         setQueue,
+        playQueue,
         next,
         prev,
       }}

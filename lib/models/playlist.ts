@@ -9,6 +9,7 @@ const PlaylistSchema = new Schema(
       trim: true,
       set: titleCase,
     },
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     trackIds: [{ type: Schema.Types.ObjectId, ref: "Track" }],
     trackParents: {
       type: Map,

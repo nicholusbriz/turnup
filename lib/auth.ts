@@ -17,6 +17,10 @@ export type SessionUser = {
   email: string;
   djName: string;
   whatsapp: string;
+  bio?: string;
+  genre?: string;
+  location?: string;
+  verified?: boolean;
   role: string;
   createdAt?: string;
 };
@@ -63,7 +67,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     if (!payload.sub) return null;
     await connectDB();
     const user = await User.findById(payload.sub)
-      .select("email djName whatsapp role createdAt")
+      .select("email djName whatsapp bio genre location verified role createdAt")
       .populate("role", "name")
       .lean();
     if (!user) return null;
@@ -76,6 +80,10 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       email: user.email,
       djName: user.djName ?? "",
       whatsapp: user.whatsapp ?? "",
+      bio: user.bio ?? "",
+      genre: user.genre ?? "",
+      location: user.location ?? "",
+      verified: Boolean(user.verified),
       role: roleName,
       createdAt:
         user.createdAt instanceof Date

@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getBpmColorClass } from "@/lib/format";
 import { matchesTrackSearch } from "@/lib/track-search";
 import { usePlayer } from "./player-context";
 import TrackColumnHeader from "./track-column-header";
 import {
   DownloadApiError,
-  fetchAndSaveDownload,
-  getTrackDownloadUrl,
+  downloadTrackOnce,
 } from "@/lib/download-client";
 import DownloadLimitDialog from "./download-limit-dialog";
+import FeaturedHero from "./featured-hero";
 
 type Track = {
   _id: string;
@@ -23,6 +23,9 @@ type Track = {
   fileName: string;
   playUrl: string | null;
   createdAt: string;
+  featured?: boolean;
+  featuredAt?: string | null;
+  uploaderId?: string | null;
 };
 
 /* Shared grid columns: BPM | KEY | TITLE + ARTIST | actions */
@@ -39,6 +42,104 @@ export default function HomeContent({
   const { current, isPlaying: playerPlaying, play } = usePlayer();
   const [notice, setNotice] = useState<string | null>(null);
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
+  const [featureBusyId, setFeatureBusyId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  const { data: me } = useQuery<{ user: { id: string; role: string } | null }>({
+    queryKey: ["auth-me"],
+    queryFn: async () => {
+      const r = await fetch("/api/auth/me");
+      if (!r.ok) throw new Error();
+      return r.json();
+    },
+  });
+  const isAdmin = me?.user?.role === "super-admin";
+  const canModifyPlaylist = (ownerId?: string | null) =>
+    !!me?.user && (isAdmin || ownerId === me.user.id);
+
+  type PlaylistSummary = { _id: string; name: string; trackIds: string[]; ownerId?: string | null };
+  const { data: playlistsData } = useQuery<{ playlists: PlaylistSummary[] }>({
+    queryKey: ["playlists"],
+    queryFn: async () => {
+      const r = await fetch("/api/playlists");
+      if (!r.ok) throw new Error();
+      return r.json();
+    },
+  });
+  const playlists = playlistsData?.playlists ?? [];
+
+  const [activePlaylist, setActivePlaylist] = useState<{ id: string; name: string } | null>(null);
+  const [featMenu, setFeatMenu] = useState<{ trackId: string; top: number; right: number } | null>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      try {
+        const raw = localStorage.getItem("atbriz:active-playlist");
+        setActivePlaylist(raw ? JSON.parse(raw) : null);
+      } catch {
+        setActivePlaylist(null);
+      }
+    };
+    sync();
+    window.addEventListener("atbriz:active-playlist-changed", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("atbriz:active-playlist-changed", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const addToActivePlaylist = async (trackId: string) => {
+    if (!activePlaylist) return;
+    const pl = playlists.find((p) => p._id === activePlaylist.id);
+    if (!pl || !canModifyPlaylist(pl.ownerId) || pl.trackIds.includes(trackId)) {
+      setFeatMenu(null);
+      return;
+    }
+    await fetch(`/api/playlists/${activePlaylist.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ add: trackId }),
+    });
+    void queryClient.invalidateQueries({ queryKey: ["playlists"] });
+    void queryClient.invalidateQueries({ queryKey: ["playlist"] });
+    setFeatMenu(null);
+  };
+
+  const toggleFeatured = async (track: Track) => {
+    const queryKey = ["tracks", "-createdAt"] as const;
+    const previous = queryClient.getQueryData<{ tracks: Track[] }>(queryKey);
+    const next = !track.featured;
+
+    // Optimistic update — star flips instantly, reverts if the PATCH fails.
+    queryClient.setQueryData<{ tracks: Track[] }>(queryKey, (old) =>
+      old
+        ? {
+            ...old,
+            tracks: old.tracks.map((t) =>
+              t._id === track._id
+                ? { ...t, featured: next, featuredAt: next ? new Date().toISOString() : null }
+                : t
+            ),
+          }
+        : old
+    );
+
+    setFeatureBusyId(track._id);
+    try {
+      const r = await fetch(`/api/tracks/${track._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ featured: next }),
+      });
+      if (!r.ok) throw new Error();
+      void queryClient.invalidateQueries({ queryKey: ["tracks"] });
+    } catch {
+      if (previous) queryClient.setQueryData(queryKey, previous);
+    } finally {
+      setFeatureBusyId(null);
+    }
+  };
 
   const { data, isLoading, isError } = useQuery<{ tracks: Track[] }>({
     queryKey: ["tracks", "-createdAt"],
@@ -54,11 +155,13 @@ export default function HomeContent({
   const filteredTracks = tracks
     .filter((track) => matchesTrackSearch(track, searchQuery))
     .sort((a, b) => {
+      if (!!a.featured !== !!b.featured) return a.featured ? -1 : 1;
       const bpmA = a.bpm ?? Number.POSITIVE_INFINITY;
       const bpmB = b.bpm ?? Number.POSITIVE_INFINITY;
       if (bpmA !== bpmB) return bpmA - bpmB;
       return (a.key ?? "").localeCompare(b.key ?? "", undefined, { sensitivity: "base" });
     });
+
   const searchResultCount =
     searchQuery.trim() && !isLoading && !isError ? filteredTracks.length : null;
 
@@ -69,9 +172,7 @@ export default function HomeContent({
   const downloadTrack = async (track: Track) => {
     if (!track.playUrl) return;
     try {
-      const info = await getTrackDownloadUrl(track._id);
-      await fetchAndSaveDownload(
-        info,
+      await downloadTrackOnce(
         track._id,
         track.fileName || `${track.title}.mp3`
       );
@@ -91,6 +192,9 @@ export default function HomeContent({
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col">
       {/* ── Scrollable list — full width, no side padding ── */}
       <div className="panel-scroll scrollbar-thin flex-1">
+        {/* ── Featured hero ── */}
+        {!isLoading && <FeaturedHero tracks={filteredTracks} />}
+
         <TrackColumnHeader className="px-1" />
 
         {/* Loading skeleton */}
@@ -140,8 +244,15 @@ export default function HomeContent({
 
         {/* Track list */}
         {!isLoading && filteredTracks.length > 0 && (
-          <>
-            <ul className="track-list">
+          <div className="relative">
+            {/* NUP Uganda watermark — centered behind the song list */}
+            <img
+              src="/NUP_Logo.png"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-24 h-80 w-auto -translate-x-1/2 rounded-2xl bg-red-600/10 object-contain p-8 opacity-50"
+            />
+            <ul className="track-list relative">
               {filteredTracks.map((track) => {
                 const isActive = current?._id === track._id;
                 const isPlaying = isActive && playerPlaying;
@@ -185,18 +296,23 @@ export default function HomeContent({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-0.5 justify-end w-18">
-                      <button
-                        onClick={() => downloadTrack(track)}
-                        disabled={!hasSong}
-                        aria-label="Download"
-                        className="track-list-action flex items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-30"
-                      >
-                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-                        </svg>
-                      </button>
-
+                    <div className="flex items-center gap-0.5 justify-end w-28">
+                      {(isAdmin || track.featured) && (
+                        <button
+                          onClick={() => isAdmin && void toggleFeatured(track)}
+                          disabled={!isAdmin || featureBusyId === track._id}
+                          aria-label={track.featured ? "Featured" : "Feature track"}
+                          title={isAdmin ? (track.featured ? "Remove from featured" : "Feature track") : "Featured"}
+                          className={`track-list-action flex items-center justify-center rounded-full transition-all disabled:cursor-default disabled:opacity-100 ${track.featured
+                            ? "text-red-500"
+                            : "text-muted-foreground opacity-0 hover:bg-accent hover:text-red-400 group-hover:opacity-100"
+                            }`}
+                        >
+                          <svg viewBox="0 0 24 24" className="h-4 w-4" fill={track.featured ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                          </svg>
+                        </button>
+                      )}
                       <button
                         onClick={() => hasSong && play(track)}
                         disabled={!hasSong}
@@ -217,14 +333,72 @@ export default function HomeContent({
                           </svg>
                         )}
                       </button>
+
+                      <button
+                        onClick={() => downloadTrack(track)}
+                        disabled={!hasSong}
+                        aria-label="Download"
+                        className="track-list-action flex items-center justify-center rounded-full text-muted-foreground transition-all hover:bg-accent hover:text-foreground disabled:opacity-30"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                        </svg>
+                      </button>
+
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setFeatMenu((m) =>
+                            m?.trackId === track._id
+                              ? null
+                              : { trackId: track._id, top: rect.bottom + 6, right: window.innerWidth - rect.right }
+                          );
+                        }}
+                        aria-label="Track options"
+                        title="Track options"
+                        className="track-list-action flex items-center justify-center rounded-full text-white transition-all hover:bg-accent"
+                      >
+                        <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+                          <circle cx="12" cy="5" r="1.6" />
+                          <circle cx="12" cy="12" r="1.6" />
+                          <circle cx="12" cy="19" r="1.6" />
+                        </svg>
+                      </button>
                     </div>
                   </li>
                 );
               })}
             </ul>
-          </>
+          </div>
         )}
       </div>
+
+      {/* Featured card options menu */}
+      {featMenu && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setFeatMenu(null)} />
+          <div
+            className="fixed z-50 w-52 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-xl"
+            style={{ top: featMenu.top, right: featMenu.right }}
+          >
+            {activePlaylist && playlists.some((p) => p._id === activePlaylist.id && canModifyPlaylist(p.ownerId)) ? (
+              <button
+                onClick={() => void addToActivePlaylist(featMenu.trackId)}
+                className="flex w-full px-4 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+              >
+                Add to {activePlaylist.name}
+              </button>
+            ) : (
+              <p className="px-4 py-2.5 text-xs text-muted-foreground">
+                {activePlaylist
+                  ? "You can only add to your own playlists"
+                  : "No active playlist — set one in Playlists"}
+              </p>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Download notice toast */}
       {notice && (

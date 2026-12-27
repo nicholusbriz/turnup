@@ -12,6 +12,10 @@ const UserSchema = new Schema(
     passwordHash: { type: String, required: true },
     djName: { type: String, trim: true, default: "" },
     whatsapp: { type: String, trim: true, default: "" },
+    bio: { type: String, trim: true, default: "" },
+    genre: { type: String, trim: true, default: "" },
+    location: { type: String, trim: true, default: "" },
+    avatarUrl: { type: String, trim: true, default: "" },
     verified: { type: Boolean, default: false },
     role: {
       type: Schema.Types.ObjectId,

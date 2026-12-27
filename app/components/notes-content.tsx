@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 type Note = {
   title: string;
@@ -719,19 +719,95 @@ const FALLBACK_COLOR = {
 
 export default function NotesContent() {
   const [cat, setCat] = useState("All");
-  const visible = cat === "All" ? NOTES : NOTES.filter((n) => n.cat === cat);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  const catCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of NOTES) m.set(n.cat, (m.get(n.cat) ?? 0) + 1);
+    return m;
+  }, []);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return NOTES.filter((n) => {
+      if (cat !== "All" && n.cat !== cat) return false;
+      if (!q) return true;
+      return (
+        n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        n.cat.toLowerCase().includes(q)
+      );
+    });
+  }, [cat, query]);
+
+  const toggleExpanded = (title: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
 
   return (
     <main className="flex h-full w-full flex-col overflow-y-auto panel-scroll scrollbar-thin">
       <div className="w-full flex-1 px-4 py-6 sm:px-8">
-        <h2 className="text-lg font-semibold">Notes</h2>
-        <p className="mb-4 mt-0.5 text-sm text-muted-foreground">
-          Professional DJ curriculum — from first mix to festival mainstage.
-        </p>
+        {/* Header */}
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </div>
+            <div>
+              <h2 className="text-lg font-bold">DJ Handbook</h2>
+              <p className="text-xs text-muted-foreground">
+                {NOTES.length} guides · fundamentals to festival mainstage
+              </p>
+            </div>
+          </div>
+
+          {/* Search */}
+          <div className="relative w-full sm:w-64">
+            <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search guides…"
+              className="w-full rounded-xl border border-border/50 bg-muted/40 py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none transition-all focus:border-primary/60 focus:bg-muted/70"
+            />
+            {query && (
+              <button
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground"
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* Category tabs */}
         <div className="scrollbar-hide mb-5 flex gap-1.5 overflow-x-auto pb-1">
-          {CATEGORIES.map((c) => (
+          <button
+            onClick={() => setCat("All")}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+              cat === "All"
+                ? "bg-primary text-primary-foreground"
+                : "border border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
+            }`}
+          >
+            All <span className="ml-1 opacity-60">{NOTES.length}</span>
+          </button>
+          {CATEGORIES.filter((c) => c !== "All").map((c) => (
             <button
               key={c}
               onClick={() => setCat(c)}
@@ -741,18 +817,29 @@ export default function NotesContent() {
                   : "border border-border/60 text-muted-foreground hover:border-border hover:text-foreground"
               }`}
             >
-              {c}
+              {c} <span className="ml-1 opacity-60">{catCounts.get(c) ?? 0}</span>
             </button>
           ))}
         </div>
 
+        {visible.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <p className="text-sm font-semibold text-foreground">No guides found</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Try a different search or category.
+            </p>
+          </div>
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
           {visible.map((note) => {
             const colors = CAT_COLORS[note.cat] ?? FALLBACK_COLOR;
+            const isOpen = expanded.has(note.title);
+            const isLong = note.body.length > 320;
             return (
             <article
               key={note.title}
-              className={`rounded-2xl border bg-card/60 p-5 transition-colors hover:bg-card ${colors.card}`}
+              className={`flex flex-col rounded-2xl border bg-card/60 p-5 transition-colors hover:bg-card ${colors.card}`}
             >
               <div className="mb-2 flex items-center gap-2">
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${colors.chip}`}>
@@ -761,26 +848,42 @@ export default function NotesContent() {
                 </span>
                 <h3 className="text-sm font-bold text-foreground">{note.title}</h3>
               </div>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+              <p
+                className={`whitespace-pre-wrap text-sm leading-relaxed text-foreground/90 ${
+                  !isOpen && isLong ? "line-clamp-6" : ""
+                }`}
+              >
                 {note.body}
               </p>
-              {note.links && note.links.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {note.links.map((l) => (
-                    <a
-                      key={l.url}
-                      href={l.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400 transition-colors hover:bg-indigo-500/20"
+              {(isLong || (note.links && note.links.length > 0)) && (
+                <div className="mt-auto pt-3">
+                  {isLong && (
+                    <button
+                      onClick={() => toggleExpanded(note.title)}
+                      className="mb-2 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
                     >
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                      </svg>
-                      {l.label}
-                    </a>
-                  ))}
+                      {isOpen ? "Show less" : "Read more"}
+                    </button>
+                  )}
+                  {note.links && note.links.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {note.links.map((l) => (
+                        <a
+                          key={l.url}
+                          href={l.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-400 transition-colors hover:bg-indigo-500/20"
+                        >
+                          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                          </svg>
+                          {l.label}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </article>

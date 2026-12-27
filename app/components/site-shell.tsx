@@ -10,12 +10,26 @@ import AccountContent from "./account-content";
 import UsersContent from "./users-content";
 import DownloadsContent from "./downloads-content";
 import NotesContent from "./notes-content";
+import ArtistView from "./artist-view";
 import PlayerBar from "./player-bar";
-import { PlayerProvider } from "./player-context";
 import QueryProvider from "./query-provider";
 import type { UploadPrefill } from "./upload-content";
 
 const tabs = [
+  {
+    id: "playlists",
+    label: "Playlists",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="8" y1="6" x2="21" y2="6" />
+        <line x1="8" y1="12" x2="21" y2="12" />
+        <line x1="8" y1="18" x2="21" y2="18" />
+        <line x1="3" y1="6" x2="3.01" y2="6" />
+        <line x1="3" y1="12" x2="3.01" y2="12" />
+        <line x1="3" y1="18" x2="3.01" y2="18" />
+      </svg>
+    ),
+  },
   {
     id: "home",
     label: "Discover",
@@ -34,20 +48,6 @@ const tabs = [
         <path d="M9 18V5l12-2v13" />
         <circle cx="6" cy="18" r="3" />
         <circle cx="18" cy="16" r="3" />
-      </svg>
-    ),
-  },
-  {
-    id: "playlists",
-    label: "Playlists",
-    icon: (
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="8" y1="6" x2="21" y2="6" />
-        <line x1="8" y1="12" x2="21" y2="12" />
-        <line x1="8" y1="18" x2="21" y2="18" />
-        <line x1="3" y1="6" x2="3.01" y2="6" />
-        <line x1="3" y1="12" x2="3.01" y2="12" />
-        <line x1="3" y1="18" x2="3.01" y2="18" />
       </svg>
     ),
   },
@@ -122,7 +122,7 @@ const applyTheme = (theme: Theme) => {
 };
 
 export default function SiteShell() {
-  const [active, setActive] = useState<TabId>("home");
+  const [active, setActive] = useState<TabId>("playlists");
   const [prefill, setPrefill] = useState<UploadPrefill | null>(null);
   const [prefillVersion, setPrefillVersion] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
@@ -138,7 +138,10 @@ export default function SiteShell() {
   // Bottom nav bar stays clean — extra links live in the hamburger menu only.
   const bottomTabs = tabs;
   const accountTab = tabs.find((t) => t.id === "account")!;
-  const menuTabs = [accountTab, usersTab, downloadsTab];
+  // Everyone gets Account; admin-only links appear for super-admins.
+  const menuTabs = isAdmin
+    ? [accountTab, usersTab, downloadsTab]
+    : [accountTab];
 
   const searchPlaceholder =
     active === "home"
@@ -213,8 +216,11 @@ export default function SiteShell() {
     window.localStorage.setItem("atbriz:theme", nextTheme);
   };
 
+  const [artistId, setArtistId] = useState<string | null>(null);
+
   const switchTab = (id: TabId) => {
     setActive(id);
+    setArtistId(null);
     setNavOpen(false);
     window.dispatchEvent(new CustomEvent("atbriz:tab-changed", { detail: id }));
   };
@@ -232,17 +238,22 @@ export default function SiteShell() {
         switchTab(detail);
       }
     };
+    const artistHandler = (e: Event) => {
+      const detail = (e as CustomEvent<{ id: string }>).detail;
+      if (detail?.id) setArtistId(detail.id);
+    };
     window.addEventListener("atbriz:attach-track", handler);
     window.addEventListener("atbriz:switch-tab", tabHandler);
+    window.addEventListener("atbriz:view-artist", artistHandler);
     return () => {
       window.removeEventListener("atbriz:attach-track", handler);
       window.removeEventListener("atbriz:switch-tab", tabHandler);
+      window.removeEventListener("atbriz:view-artist", artistHandler);
     };
   }, []);
 
   return (
-    <PlayerProvider>
-      <QueryProvider>
+    <QueryProvider>
         <div className="app-shell">
 
           {/* ── Global title bar (all screens) ──────────────────────────── */}
@@ -254,7 +265,7 @@ export default function SiteShell() {
               <div className="relative shrink-0">
                 <Image
                   src="/atbriz-logo.png"
-                  alt="Atbriz DJ logo"
+                  alt="Atbriz Vibes logo"
                   width={32}
                   height={32}
                   className="logo-glow h-8 w-8 rounded-full ring-2 ring-primary/50 shadow-md shadow-primary/40"
@@ -270,11 +281,8 @@ export default function SiteShell() {
                 <span className="whitespace-nowrap text-base font-bold tracking-[0.2em] text-foreground md:text-sm">
                   ATBRIZ
                   <span className="ml-1.5 inline-block rounded-md bg-primary/15 px-1.5 py-0.5 align-middle text-[9px] font-bold tracking-[0.2em] text-primary md:text-[8px]">
-                    DJ
+                    VIBES
                   </span>
-                </span>
-                <span className="mt-1 text-[10px] font-medium tracking-[0.22em] text-muted-foreground md:text-[9px]">
-                  FOMO Vibes
                 </span>
               </span>
             </div>
@@ -339,8 +347,7 @@ export default function SiteShell() {
                 </svg>
               </button>
 
-              {/* Hamburger — admin links only, all screen sizes */}
-              {isAdmin && (
+              {/* Hamburger — Account for everyone, admin links for super-admins */}
               <button
                 onClick={() => setNavOpen((v) => !v)}
                 aria-label="Toggle navigation"
@@ -359,7 +366,6 @@ export default function SiteShell() {
                   </svg>
                 )}
               </button>
-              )}
             </div>
 
             {/* ── Dropdown nav — clean strip below the title bar ── */}
@@ -415,6 +421,12 @@ export default function SiteShell() {
           {/* ── Main content area ────────────────────────────────────────── */}
           <main className="app-shell-main">
             <div className="relative flex-1 min-h-0">
+              {artistId && (
+                <div className="absolute inset-0 overflow-y-auto panel-scroll scrollbar-thin">
+                  <ArtistView id={artistId} onBack={() => setArtistId(null)} />
+                </div>
+              )}
+              {!artistId && (<>
               <div className={`absolute inset-0 ${active === "home" ? "block" : "hidden"}`}>
                 <HomeContent
                   searchQuery={searchQuery}
@@ -449,6 +461,7 @@ export default function SiteShell() {
               <div className={`absolute inset-0 ${active === "downloads" ? "block" : "hidden"}`}>
                 <DownloadsContent />
               </div>
+              </>)}
             </div>
 
           </main>
@@ -459,7 +472,6 @@ export default function SiteShell() {
           </div>
 
         </div>
-      </QueryProvider>
-    </PlayerProvider >
+    </QueryProvider>
   );
 }

@@ -86,6 +86,27 @@ export async function saveZip(
   window.dispatchEvent(new CustomEvent("atbriz:downloads-changed"));
 }
 
+const activeTrackDownloads = new Set<string>();
+
+/**
+ * Single-track download with duplicate-tap protection — repeated calls for
+ * the same track while one is in flight resolve immediately without
+ * consuming another quota log or triggering a second file save.
+ */
+export async function downloadTrackOnce(
+  trackId: string,
+  fallbackName: string
+): Promise<void> {
+  if (activeTrackDownloads.has(trackId)) return;
+  activeTrackDownloads.add(trackId);
+  try {
+    const info = await getTrackDownloadUrl(trackId);
+    await fetchAndSaveDownload(info, trackId, fallbackName);
+  } finally {
+    activeTrackDownloads.delete(trackId);
+  }
+}
+
 /** Report a failed file fetch so the download doesn't count against quota. */
 export async function refundDownload(trackId: string): Promise<void> {
   try {

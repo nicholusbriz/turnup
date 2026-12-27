@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { PlayerProvider } from "./components/player-context";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,11 +17,11 @@ const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://atbrizdj.vercel.app"
 
 export const metadata: Metadata = {
   title: {
-    default: "Atbriz DJ - Music, Curated",
-    template: "%s | Atbriz DJ",
+    default: "Atbriz Vibes - Music, Curated",
+    template: "%s | Atbriz Vibes",
   },
   description:
-    "Atbriz DJ — professional DJ music library and playlists. Upload tracks, analyze BPM and key, build beatmatched sets, and discover curated DJ playlists. Vibes, delivered.",
+    "Atbriz Vibes — the streaming home for artists. Discover tracks, follow artist pages, stream BPM & key-tagged music, and build beatmatched playlists.",
   keywords: [
     "DJ music library",
     "DJ playlists",
@@ -44,7 +45,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Atbriz DJ",
+    title: "Atbriz Vibes",
     statusBarStyle: "black-translucent",
   },
   formatDetection: {
@@ -57,16 +58,16 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Atbriz DJ - Music, Curated",
-    description: "Atbriz FOMO Vibes — music, curated. Vibes, delivered.",
+    title: "Atbriz Vibes - Music, Curated",
+    description: "Atbriz Vibes — music, curated. Vibes, delivered.",
     url: siteUrl,
-    siteName: "Atbriz DJ",
+    siteName: "Atbriz Vibes",
     images: [
       {
         url: "/atbriz-logo.png",
         width: 1200,
         height: 630,
-        alt: "Atbriz DJ Logo",
+        alt: "Atbriz Vibes Logo",
       },
     ],
     locale: "en_US",
@@ -74,8 +75,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Atbriz DJ - Music, Curated",
-    description: "Atbriz FOMO Vibes — music, curated. Vibes, delivered.",
+    title: "Atbriz Vibes - Music, Curated",
+    description: "Atbriz Vibes — music, curated. Vibes, delivered.",
     images: ["/atbriz-logo.png"],
     creator: "@atbriz",
   },
@@ -105,7 +106,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       data-theme="dark"
       className={`${geistSans.variable} ${geistMono.variable} dark`}
     >
-      <body className="h-full overflow-hidden">{children}</body>
+      <body className="h-full overflow-hidden">
+        <PlayerProvider>{children}</PlayerProvider>
+      </body>
     </html>
   );
 }

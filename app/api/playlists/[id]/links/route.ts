@@ -6,6 +6,11 @@ import {
   normalizeTrackParents,
   serializeTrackParents,
 } from "@/lib/playlist-track-parents";
+import {
+  applyGlobalTrackLinks,
+  conflictingGlobalParents,
+  wouldCreateGlobalCycle,
+} from "@/lib/track-links";
 
 type Ctx = { params: Promise<{ id: string }> };
 type LinkAction = "link" | "unlink";
@@ -56,6 +61,25 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         { error: "The parent and children must all belong to this playlist" },
         { status: 409 }
       );
+    }
+
+    // Global links drive auto-sort grouping — enforce the same rules here.
+    if (action === "link") {
+      const conflicts = await conflictingGlobalParents(childIds, parentId);
+      if (conflicts.length > 0) {
+        return NextResponse.json(
+          { error: "A track can have only one parent. Unlink it first." },
+          { status: 409 }
+        );
+      }
+      for (const childId of childIds) {
+        if (await wouldCreateGlobalCycle(parentId, childId)) {
+          return NextResponse.json(
+            { error: "This link would create a cycle." },
+            { status: 409 }
+          );
+        }
+      }
     }
 
     const parents = normalizeTrackParents(playlist.trackParents);
@@ -109,6 +133,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         { error: "Playlist changed while linking tracks. Refresh and try again." },
         { status: 409 }
       );
+    }
+
+    // Mirror the link globally on the tracks so auto-sort keeps groups together.
+    try {
+      await applyGlobalTrackLinks(parentId, childIds, action);
+    } catch (err) {
+      console.error("Global track link sync failed:", err);
     }
 
     return NextResponse.json({ ok: true });

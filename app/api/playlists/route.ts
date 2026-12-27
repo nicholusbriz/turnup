@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Playlist } from "@/lib/models/playlist";
+import { getSessionUser } from "@/lib/auth";
 import { titleCase } from "@/lib/format";
 
 export async function GET() {
@@ -8,7 +9,7 @@ export async function GET() {
     await connectDB();
     const playlists = await Playlist.find({})
       .sort("-createdAt")
-      .select("name trackIds createdAt autoSort bpmMin bpmMax")
+      .select("name trackIds createdAt autoSort bpmMin bpmMax ownerId")
       .lean();
 
     return NextResponse.json({
@@ -19,6 +20,7 @@ export async function GET() {
         autoSort: !!p.autoSort,
         bpmMin: p.bpmMin ?? null,
         bpmMax: p.bpmMax ?? null,
+        ownerId: p.ownerId ? String(p.ownerId) : null,
         trackIds: p.trackIds.map((t: unknown) => String(t)),
         createdAt: p.createdAt,
       })),
@@ -34,6 +36,13 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json(
+        { error: "Log in to create playlists" },
+        { status: 401 }
+      );
+    }
     await connectDB();
     const body = await req.json();
     const name = body.name ? titleCase(String(body.name).trim()) : "";
@@ -57,6 +66,7 @@ export async function POST(req: NextRequest) {
     }
     const playlist = await Playlist.create({
       name,
+      ownerId: session.id,
       ...(hasRange ? { bpmMin: bpmMin!, bpmMax: bpmMax!, autoSort: true } : {}),
     });
     return NextResponse.json({ playlist }, { status: 201 });
