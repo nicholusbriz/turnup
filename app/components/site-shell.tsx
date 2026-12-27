@@ -197,11 +197,7 @@ export default function SiteShell() {
     active !== "account" && active !== "users" && active !== "downloads" && active !== "notes";
 
   const renderSearchField = (inputId: string) => (
-    <div className="mx-auto flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
-      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="8" />
-        <path d="m21 21-4.3-4.3" />
-      </svg>
+    <div className="mx-auto flex w-full max-w-xl min-w-0 cursor-text items-center gap-2 rounded-full bg-primary/10 px-3 py-1.5 ring-1 ring-primary/25 transition-colors focus-within:bg-primary/15 sm:px-4">
       <input
         type="text"
         name={inputId}
@@ -214,7 +210,7 @@ export default function SiteShell() {
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         placeholder={searchPlaceholder}
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted-foreground/50"
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:font-medium placeholder:text-primary/70"
       />
       {searchQuery && (
         <button
@@ -230,7 +226,7 @@ export default function SiteShell() {
       {visibleSearchCount !== null && (
         <span
           aria-live="polite"
-          className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground"
+          className="sr-only"
         >
           {visibleSearchCount} {visibleSearchCount === 1 ? "track" : "tracks"}
         </span>
@@ -324,14 +320,14 @@ export default function SiteShell() {
             style={{ height: "var(--topbar-height)" }}
           >
             <div className="flex min-h-0 w-full flex-1 items-center justify-between gap-2">
-            <div className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl bg-gradient-to-r from-primary/10 via-card/80 to-primary/5 py-1.5 pl-1.5 pr-3.5 shadow-lg shadow-primary/10">
+            <div className="flex min-w-0 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-primary/10 via-card/80 to-primary/5 py-1 pl-1 pr-2.5 shadow-lg shadow-primary/10 sm:gap-2.5 sm:rounded-2xl sm:py-1.5 sm:pl-1.5 sm:pr-3.5">
               <div className="relative shrink-0">
                 <Image
                   src="/atbriz-logo.png"
                   alt="Atbriz logo"
                   width={32}
                   height={32}
-                  className="logo-glow h-8 w-8 rounded-full ring-2 ring-primary/50 shadow-md shadow-primary/40"
+                  className="logo-glow h-7 w-7 rounded-full ring-2 ring-primary/50 shadow-md shadow-primary/40 sm:h-8 sm:w-8"
                   priority
                 />
                 <span className="absolute -bottom-0.5 -right-0.5 flex h-3 items-end gap-px">
@@ -341,7 +337,7 @@ export default function SiteShell() {
                 </span>
               </div>
               <span className="flex flex-col leading-none">
-                <span className="whitespace-nowrap text-base font-bold tracking-[0.2em] text-foreground md:text-sm">
+                <span className="whitespace-nowrap text-sm font-bold tracking-[0.2em] text-foreground sm:text-base md:text-sm">
                   ATBRIZ
                 </span>
                 <span className="mt-0.5 whitespace-nowrap text-[8px] font-semibold uppercase tracking-[0.3em] text-primary/80">
@@ -361,7 +357,7 @@ export default function SiteShell() {
                 onClick={toggleTheme}
                 aria-label="Toggle light and dark theme"
                 title="Toggle light and dark theme"
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-9 sm:w-9"
               >
                 <svg viewBox="0 0 24 24" className="theme-toggle-sun h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="4" />
@@ -377,7 +373,7 @@ export default function SiteShell() {
                 onClick={() => setNavOpen((v) => !v)}
                 aria-label="Toggle navigation"
                 aria-expanded={navOpen}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:h-9 sm:w-9"
               >
                 {navOpen ? (
                   <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
