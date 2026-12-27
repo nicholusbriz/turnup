@@ -134,6 +134,8 @@ export default function SiteShell() {
     count: number;
   } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [showNewYear, setShowNewYear] = useState(false);
+  const [nyMsgIndex, setNyMsgIndex] = useState(0);
 
   // Bottom nav bar stays clean — extra links live in the hamburger menu only.
   const bottomTabs = tabs;
@@ -183,6 +185,14 @@ export default function SiteShell() {
       ? searchResult.count
       : null;
 
+  const NY_MESSAGES = [
+    "From all of us at Atbriz — here's to a year full of great music and good vibes. Enjoy every moment. 🎉",
+    "New year, new sound. Let the music take you somewhere new. 🎶",
+    "2027 is loading — turn it up and ride the wave. 🔊",
+    "Wishing you a year filled with bass, melody, and moments you'll never forget.",
+    "Cheers to 2027 — may your playlist never end and your vibe stay high. 🥂",
+  ];
+
   const showSearch =
     active !== "account" && active !== "users" && active !== "downloads" && active !== "notes";
 
@@ -231,7 +241,14 @@ export default function SiteShell() {
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("atbriz:theme");
     applyTheme(savedTheme === "light" ? "light" : "dark");
+    setShowNewYear(window.localStorage.getItem("atbriz:hide-newyear") !== "1");
   }, []);
+
+  useEffect(() => {
+    if (!showNewYear) return;
+    const id = setInterval(() => setNyMsgIndex((i) => i + 1), 4000);
+    return () => clearInterval(id);
+  }, [showNewYear]);
 
   // Refresh admin status on mount and whenever the tab changes
   // (login/logout happen on the Account tab).
@@ -479,6 +496,37 @@ export default function SiteShell() {
           <div className="app-shell-player">
             <PlayerBar />
           </div>
+
+          {/* ── New Year greeting card ───────────────────────────────────── */}
+          {showNewYear && (
+            <div className="ny-card-in fixed bottom-24 right-4 z-40 w-64 md:bottom-6 md:right-6">
+              <div className="relative overflow-hidden rounded-2xl border border-yellow-500/30 bg-gradient-to-br from-yellow-500/15 via-card to-red-500/10 p-4 shadow-2xl shadow-yellow-500/10 backdrop-blur-md">
+                <div className="pointer-events-none absolute -right-6 -top-6 text-6xl opacity-20">🎆</div>
+                <button
+                  onClick={() => {
+                    setShowNewYear(false);
+                    window.localStorage.setItem("atbriz:hide-newyear", "1");
+                  }}
+                  aria-label="Dismiss"
+                  className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+                <p className="mt-1 text-lg font-bold leading-tight text-foreground">
+                  Happy New Year
+                  <span className="block bg-gradient-to-r from-yellow-400 to-red-400 bg-clip-text text-transparent">2027</span>
+                </p>
+                <p
+                  key={nyMsgIndex}
+                  className="ny-msg-in mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                >
+                  {NY_MESSAGES[nyMsgIndex % NY_MESSAGES.length]}
+                </p>
+              </div>
+            </div>
+          )}
 
         </div>
     </QueryProvider>
