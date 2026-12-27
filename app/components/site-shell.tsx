@@ -186,11 +186,11 @@ export default function SiteShell() {
       : null;
 
   const NY_MESSAGES = [
-    "From all of us at Atbriz — here's to a year full of great music and good vibes. Enjoy every moment. 🎉",
-    "New year, new sound. Let the music take you somewhere new. 🎶",
-    "2027 is loading — turn it up and ride the wave. 🔊",
+    "From all of us at Atbriz, here's to a year full of great music and good vibes. Enjoy every moment.",
+    "New year, new sound. Let the music take you somewhere new.",
+    "2027 is loading. Turn it up and ride the wave.",
     "Wishing you a year filled with bass, melody, and moments you'll never forget.",
-    "Cheers to 2027 — may your playlist never end and your vibe stay high. 🥂",
+    "Cheers to 2027. May your playlist never end and your vibe stay high.",
   ];
 
   const showSearch =
@@ -500,8 +500,7 @@ export default function SiteShell() {
           {/* ── New Year greeting card ───────────────────────────────────── */}
           {showNewYear && (
             <div className="ny-card-in fixed bottom-24 right-4 z-40 w-64 md:bottom-6 md:right-6">
-              <div className="relative overflow-hidden rounded-2xl border border-yellow-500/30 bg-gradient-to-br from-yellow-500/15 via-card to-red-500/10 p-4 shadow-2xl shadow-yellow-500/10 backdrop-blur-md">
-                <div className="pointer-events-none absolute -right-6 -top-6 text-6xl opacity-20">🎆</div>
+              <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-2xl backdrop-blur-md">
                 <button
                   onClick={() => {
                     setShowNewYear(false);
@@ -516,7 +515,7 @@ export default function SiteShell() {
                 </button>
                 <p className="mt-1 text-lg font-bold leading-tight text-foreground">
                   Happy New Year
-                  <span className="block bg-gradient-to-r from-yellow-400 to-red-400 bg-clip-text text-transparent">2027</span>
+                  <span className="block text-foreground">2027</span>
                 </p>
                 <p
                   key={nyMsgIndex}
