@@ -144,7 +144,7 @@ export default function ArtistContent({
                   <path d="M19 12H5" />
                   <path d="m12 19-7-7 7-7" />
                 </svg>
-                Back to Atbriz Vibes
+                Back to Atbriz
               </button>
             ) : (
               <Link
@@ -155,7 +155,7 @@ export default function ArtistContent({
                   <path d="M19 12H5" />
                   <path d="m12 19-7-7 7-7" />
                 </svg>
-                Back to Atbriz Vibes
+                Back to Atbriz
               </Link>
             )}
           </div>

@@ -192,6 +192,24 @@ export default function HomeContent({
     <div className="mx-auto flex h-full w-full max-w-5xl flex-col">
       {/* ── Scrollable list — full width, no side padding ── */}
       <div className="panel-scroll scrollbar-thin flex-1">
+        {/* ── Artist profiles teaser ── */}
+        <div className="mx-1 mb-4 flex items-center gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">Artist profiles</p>
+            <p className="text-xs text-muted-foreground">Artist pages are coming soon — follow your favorite artists right here.</p>
+          </div>
+          <span className="ml-auto shrink-0 rounded-full bg-primary/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
+            Soon
+          </span>
+        </div>
+
         {/* ── Featured hero ── */}
         {!isLoading && <FeaturedHero tracks={filteredTracks} />}
 

@@ -17,11 +17,11 @@ const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "https://atbrizdj.vercel.app"
 
 export const metadata: Metadata = {
   title: {
-    default: "Atbriz Vibes - Music, Curated",
-    template: "%s | Atbriz Vibes",
+    default: "Atbriz - Music, Curated",
+    template: "%s | Atbriz",
   },
   description:
-    "Atbriz Vibes — the streaming home for artists. Discover tracks, follow artist pages, stream BPM & key-tagged music, and build beatmatched playlists.",
+    "Atbriz — the streaming home for artists. Discover tracks, follow artist pages, stream BPM & key-tagged music, and build beatmatched playlists.",
   keywords: [
     "DJ music library",
     "DJ playlists",
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Atbriz Vibes",
+    title: "Atbriz",
     statusBarStyle: "black-translucent",
   },
   formatDetection: {
@@ -58,16 +58,16 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Atbriz Vibes - Music, Curated",
-    description: "Atbriz Vibes — music, curated. Vibes, delivered.",
+    title: "Atbriz - Music, Curated",
+    description: "Atbriz — music, curated.",
     url: siteUrl,
-    siteName: "Atbriz Vibes",
+    siteName: "Atbriz",
     images: [
       {
         url: "/atbriz-logo.png",
         width: 1200,
         height: 630,
-        alt: "Atbriz Vibes Logo",
+        alt: "Atbriz Logo",
       },
     ],
     locale: "en_US",
@@ -75,8 +75,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Atbriz Vibes - Music, Curated",
-    description: "Atbriz Vibes — music, curated. Vibes, delivered.",
+    title: "Atbriz - Music, Curated",
+    description: "Atbriz — music, curated.",
     images: ["/atbriz-logo.png"],
     creator: "@atbriz",
   },

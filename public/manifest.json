@@ -1,7 +1,7 @@
 {
-  "name": "Atbriz Vibes",
-  "short_name": "Atbriz Vibes",
-  "description": "Atbriz Vibes — music, curated. Vibes, delivered.",
+  "name": "Atbriz",
+  "short_name": "Atbriz",
+  "description": "Atbriz — music, curated.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",

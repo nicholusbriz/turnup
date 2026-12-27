@@ -26,7 +26,13 @@ type HeroTrack = {
 
 type PlaylistSummary = { _id: string; name: string; trackIds?: string[]; ownerId?: string | null };
 
-export default function FeaturedHero({ tracks }: { tracks: HeroTrack[] }) {
+export default function FeaturedHero({
+  tracks,
+  loading = false,
+}: {
+  tracks: HeroTrack[];
+  loading?: boolean;
+}) {
   const { current, isPlaying: playerPlaying, play } = usePlayer();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<string | null>(null);
@@ -152,6 +158,37 @@ export default function FeaturedHero({ tracks }: { tracks: HeroTrack[] }) {
       }
     }
   };
+
+  if (loading) {
+    return (
+      <div className="mb-5 px-1" aria-busy="true" aria-label="Loading featured tracks">
+        <div className="mb-3 flex items-center gap-2">
+          <div className="h-4 w-4 animate-pulse rounded bg-red-500/30" />
+          <div className="h-3.5 w-20 animate-pulse rounded bg-muted/60" />
+        </div>
+        <div className="scrollbar-hide flex gap-4 overflow-x-auto pb-2">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="flex w-72 shrink-0 flex-col gap-4 rounded-2xl border border-red-500/20 bg-red-950/40 p-4"
+            >
+              <div className="flex items-center gap-4">
+                <div className="h-14 w-14 shrink-0 animate-pulse rounded-full bg-red-500/20" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-muted/60" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-muted/40" />
+                  <div className="flex gap-2 pt-1">
+                    <div className="h-5 w-14 animate-pulse rounded-md bg-muted/50" />
+                    <div className="h-5 w-10 animate-pulse rounded-md bg-muted/40" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (!featuredTracks.length) return null;
 

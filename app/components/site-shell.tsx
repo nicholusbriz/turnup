@@ -183,6 +183,51 @@ export default function SiteShell() {
       ? searchResult.count
       : null;
 
+  const showSearch =
+    active !== "account" && active !== "users" && active !== "downloads" && active !== "notes";
+
+  const renderSearchField = (inputId: string) => (
+    <div className="mx-auto flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
+      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+      <input
+        type="text"
+        name={inputId}
+        id={inputId}
+        autoComplete="one-time-code"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-form-type="other"
+        aria-label={searchPlaceholder}
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        placeholder={searchPlaceholder}
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted-foreground/50"
+      />
+      {searchQuery && (
+        <button
+          onClick={() => setSearchQuery("")}
+          aria-label="Clear search"
+          className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      )}
+      {visibleSearchCount !== null && (
+        <span
+          aria-live="polite"
+          className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground"
+        >
+          {visibleSearchCount} {visibleSearchCount === 1 ? "track" : "tracks"}
+        </span>
+      )}
+    </div>
+  );
+
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("atbriz:theme");
     applyTheme(savedTheme === "light" ? "light" : "dark");
@@ -258,14 +303,15 @@ export default function SiteShell() {
 
           {/* ── Global title bar (all screens) ──────────────────────────── */}
           <header
-            className="app-shell-topbar relative z-50 flex items-center justify-between bg-sidebar px-3 md:px-5"
+            className="app-shell-topbar relative z-50 flex flex-col bg-sidebar px-3 md:px-5"
             style={{ height: "var(--topbar-height)" }}
           >
+            <div className="flex min-h-0 w-full flex-1 items-center justify-between gap-2">
             <div className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-2xl bg-gradient-to-r from-primary/10 via-card/80 to-primary/5 py-1.5 pl-1.5 pr-3.5 shadow-lg shadow-primary/10">
               <div className="relative shrink-0">
                 <Image
                   src="/atbriz-logo.png"
-                  alt="Atbriz Vibes logo"
+                  alt="Atbriz logo"
                   width={32}
                   height={32}
                   className="logo-glow h-8 w-8 rounded-full ring-2 ring-primary/50 shadow-md shadow-primary/40"
@@ -280,54 +326,16 @@ export default function SiteShell() {
               <span className="flex flex-col leading-none">
                 <span className="whitespace-nowrap text-base font-bold tracking-[0.2em] text-foreground md:text-sm">
                   ATBRIZ
-                  <span className="ml-1.5 inline-block rounded-md bg-primary/15 px-1.5 py-0.5 align-middle text-[9px] font-bold tracking-[0.2em] text-primary md:text-[8px]">
-                    VIBES
-                  </span>
+                </span>
+                <span className="mt-0.5 whitespace-nowrap text-[8px] font-semibold uppercase tracking-[0.3em] text-primary/80">
+                  Promotions
                 </span>
               </span>
             </div>
 
-            {active !== "account" && active !== "users" && active !== "downloads" && active !== "notes" && (
-              <div className="mx-2 flex min-w-0 flex-1 justify-center md:mx-6">
-                <div className="flex w-full max-w-xl min-w-0 items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-3 py-1.5 transition-colors focus-within:border-primary/70 focus-within:bg-primary/10 sm:px-4">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.3-4.3" />
-                  </svg>
-                  <input
-                    type="text"
-                    name="track-search"
-                    id="track-search"
-                    autoComplete="one-time-code"
-                    data-lpignore="true"
-                    data-1p-ignore="true"
-                    data-form-type="other"
-                    aria-label={searchPlaceholder}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={searchPlaceholder}
-                    className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none placeholder:text-muted-foreground/50"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      aria-label="Clear search"
-                      className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                        <path d="M18 6 6 18M6 6l12 12" />
-                      </svg>
-                    </button>
-                  )}
-                  {visibleSearchCount !== null && (
-                    <span
-                      aria-live="polite"
-                      className="shrink-0 whitespace-nowrap text-[10px] font-medium text-muted-foreground"
-                    >
-                      {visibleSearchCount} {visibleSearchCount === 1 ? "track" : "tracks"}
-                    </span>
-                  )}
-                </div>
+            {showSearch && (
+              <div className="mx-2 min-w-0 flex-1 justify-center md:mx-6 flex">
+                {renderSearchField("track-search")}
               </div>
             )}
 
@@ -366,6 +374,7 @@ export default function SiteShell() {
                   </svg>
                 )}
               </button>
+            </div>
             </div>
 
             {/* ── Dropdown nav — clean strip below the title bar ── */}

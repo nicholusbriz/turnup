@@ -823,15 +823,17 @@ export default function PlaylistsContent({
         {/* Divider */}
         <div className="w-px h-5 bg-border/60 shrink-0 mx-1" />
 
-        {/* Playlist tabs */}
-        <div className="flex gap-1 min-w-0">
-          {[...playlists]
-            .sort((a, b) => {
-              const aMin = a.bpmMin ?? Number.MAX_SAFE_INTEGER;
-              const bMin = b.bpmMin ?? Number.MAX_SAFE_INTEGER;
-              return aMin - bMin || a.name.localeCompare(b.name);
-            })
-            .map((p) => (
+        {/* Playlist tabs — the open playlist stays pinned, the rest scroll */}
+        {(() => {
+          const sorted = [...playlists].sort((a, b) => {
+            const aMin = a.bpmMin ?? Number.MAX_SAFE_INTEGER;
+            const bMin = b.bpmMin ?? Number.MAX_SAFE_INTEGER;
+            return aMin - bMin || a.name.localeCompare(b.name);
+          });
+          const pinned = sorted.find((p) => p._id === selectedId) ?? null;
+          const rest = sorted.filter((p) => p._id !== selectedId);
+
+          const tabBtn = (p: PlaylistSummary) => (
             <button
               key={p._id}
               onClick={(e) => {
@@ -850,8 +852,18 @@ export default function PlaylistsContent({
                 ? `${p.bpmMin}–${p.bpmMax}`
                 : p.name}
             </button>
-          ))}
-        </div>
+          );
+
+          return (
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              {pinned && tabBtn(pinned)}
+              {pinned && <div className="h-5 w-px shrink-0 bg-border/60" />}
+              <div className="scrollbar-hide flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                {rest.map(tabBtn)}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* ── Scrollable content ── */}
@@ -861,7 +873,7 @@ export default function PlaylistsContent({
           {/* ════ LIST VIEW (no playlist selected) ════ */}
           {!selectedId && (
             <>
-              <FeaturedHero tracks={allTracks} />
+              <FeaturedHero tracks={allTracks} loading={isLoadingAllTracks} />
               <div className="flex items-center justify-between gap-2 mb-4">
                 <span className="rounded-full border border-border/60 bg-muted/40 px-3 py-1.5 text-xs font-semibold text-foreground">
                   {allTracks.length} track{allTracks.length !== 1 ? "s" : ""} total

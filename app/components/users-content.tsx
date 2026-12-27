@@ -79,7 +79,7 @@ export default function UsersContent() {
       <div className="mx-auto w-full max-w-2xl flex-1 px-4 py-6">
         <h2 className="mb-1 text-lg font-semibold">Users</h2>
         <p className="mb-5 text-sm text-muted-foreground">
-          Everyone registered on Atbriz Vibes.
+          Everyone registered on Atbriz.
         </p>
         <UsersList showHeading={false} />
       </div>
