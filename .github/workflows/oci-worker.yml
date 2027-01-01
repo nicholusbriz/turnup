@@ -16,11 +16,6 @@ jobs:
   ensure-worker:
     runs-on: ubuntu-latest
     env:
-      OCI_CLI_USER: ${{ vars.OCI_USER_OCID }}
-      OCI_CLI_FINGERPRINT: ${{ vars.OCI_FINGERPRINT }}
-      OCI_CLI_KEY_CONTENT: ${{ vars.OCI_PRIVATE_KEY }}
-      OCI_CLI_TENANCY: ${{ vars.OCI_TENANCY_OCID }}
-      OCI_CLI_REGION: af-johannesburg-1
       COMPARTMENT: ${{ vars.OCI_TENANCY_OCID }}
       AD: ggLU:AF-JOHANNESBURG-1-AD-1
       SUBNET: ocid1.subnet.oc1.af-johannesburg-1.aaaaaaaahzlqruexqbatiisq54c4iiyrquke5vjc6byvd4acqw2w3wdhit2q
@@ -46,14 +41,14 @@ jobs:
         run: |
           mkdir -p ~/.oci
           # Extract clean values — tolerates labels/=====/extra lines in vars
-          OCI_USER=$(printf '%s' "$OCI_CLI_USER" | grep -oE 'ocid1\.user\.[A-Za-z0-9._-]+' | head -1)
-          OCI_TENANCY=$(printf '%s' "$OCI_CLI_TENANCY" | grep -oE 'ocid1\.tenancy\.[A-Za-z0-9._-]+' | head -1)
-          OCI_FP=$(printf '%s' "$OCI_CLI_FINGERPRINT" | grep -oE '([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}' | head -1)
+          OCI_USER=$(printf '%s' "${{ vars.OCI_USER_OCID }}" | grep -oE 'ocid1\.user\.[A-Za-z0-9._-]+' | head -1)
+          OCI_TENANCY=$(printf '%s' "${{ vars.OCI_TENANCY_OCID }}" | grep -oE 'ocid1\.tenancy\.[A-Za-z0-9._-]+' | head -1)
+          OCI_FP=$(printf '%s' "${{ vars.OCI_FINGERPRINT }}" | grep -oE '([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}' | head -1)
           echo "user=$OCI_USER"; echo "tenancy=$OCI_TENANCY"; echo "fingerprint=$OCI_FP"
           [ -n "$OCI_USER" ] && [ -n "$OCI_TENANCY" ] && [ -n "$OCI_FP" ] || { echo "Failed to parse OCI vars"; exit 1; }
 
           # Key: keep only lines between BEGIN/END PRIVATE KEY markers
-          printf '%s' "$OCI_CLI_KEY_CONTENT" | sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' > ~/.oci/oci_api_key.pem
+          printf '%s' "${{ vars.OCI_PRIVATE_KEY }}" | sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' > ~/.oci/oci_api_key.pem
           chmod 600 ~/.oci/oci_api_key.pem
           grep -q 'BEGIN.*PRIVATE KEY' ~/.oci/oci_api_key.pem || { echo "OCI_PRIVATE_KEY var is not a PEM key"; exit 1; }
 
@@ -62,7 +57,7 @@ jobs:
           user=$OCI_USER
           fingerprint=$OCI_FP
           tenancy=$OCI_TENANCY
-          region=$OCI_CLI_REGION
+          region=af-johannesburg-1
           key_file=$HOME/.oci/oci_api_key.pem
           EOF
 
