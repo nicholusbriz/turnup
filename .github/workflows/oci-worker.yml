@@ -45,13 +45,23 @@ jobs:
       - name: Configure OCI CLI
         run: |
           mkdir -p ~/.oci
-          printf '%s\n' "$OCI_CLI_KEY_CONTENT" > ~/.oci/oci_api_key.pem
+          # Extract clean values — tolerates labels/=====/extra lines in vars
+          OCI_USER=$(printf '%s' "$OCI_CLI_USER" | grep -oE 'ocid1\.user\.[A-Za-z0-9._-]+' | head -1)
+          OCI_TENANCY=$(printf '%s' "$OCI_CLI_TENANCY" | grep -oE 'ocid1\.tenancy\.[A-Za-z0-9._-]+' | head -1)
+          OCI_FP=$(printf '%s' "$OCI_CLI_FINGERPRINT" | grep -oE '([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}' | head -1)
+          echo "user=$OCI_USER"; echo "tenancy=$OCI_TENANCY"; echo "fingerprint=$OCI_FP"
+          [ -n "$OCI_USER" ] && [ -n "$OCI_TENANCY" ] && [ -n "$OCI_FP" ] || { echo "Failed to parse OCI vars"; exit 1; }
+
+          # Key: keep only lines between BEGIN/END PRIVATE KEY markers
+          printf '%s' "$OCI_CLI_KEY_CONTENT" | sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' > ~/.oci/oci_api_key.pem
           chmod 600 ~/.oci/oci_api_key.pem
+          grep -q 'BEGIN.*PRIVATE KEY' ~/.oci/oci_api_key.pem || { echo "OCI_PRIVATE_KEY var is not a PEM key"; exit 1; }
+
           cat > ~/.oci/config <<EOF
           [DEFAULT]
-          user=$OCI_CLI_USER
-          fingerprint=$OCI_CLI_FINGERPRINT
-          tenancy=$OCI_CLI_TENANCY
+          user=$OCI_USER
+          fingerprint=$OCI_FP
+          tenancy=$OCI_TENANCY
           region=$OCI_CLI_REGION
           key_file=$HOME/.oci/oci_api_key.pem
           EOF
