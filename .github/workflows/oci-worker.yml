@@ -16,22 +16,22 @@ jobs:
   ensure-worker:
     runs-on: ubuntu-latest
     env:
-      OCI_CLI_USER: ${{ secrets.OCI_USER_OCID }}
-      OCI_CLI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
-      OCI_CLI_KEY_CONTENT: ${{ secrets.OCI_PRIVATE_KEY }}
-      OCI_CLI_TENANCY: ${{ secrets.OCI_TENANCY_OCID }}
+      OCI_CLI_USER: ${{ vars.OCI_USER_OCID }}
+      OCI_CLI_FINGERPRINT: ${{ vars.OCI_FINGERPRINT }}
+      OCI_CLI_KEY_CONTENT: ${{ vars.OCI_PRIVATE_KEY }}
+      OCI_CLI_TENANCY: ${{ vars.OCI_TENANCY_OCID }}
       OCI_CLI_REGION: af-johannesburg-1
-      COMPARTMENT: ${{ secrets.OCI_TENANCY_OCID }}
+      COMPARTMENT: ${{ vars.OCI_TENANCY_OCID }}
       AD: ggLU:AF-JOHANNESBURG-1-AD-1
       SUBNET: ocid1.subnet.oc1.af-johannesburg-1.aaaaaaaahzlqruexqbatiisq54c4iiyrquke5vjc6byvd4acqw2w3wdhit2q
       INSTANCE_NAME: yt-worker
       # A1.Flex (ARM) — preferred; E2.1.Micro (x86) — fallback
       IMG_ARM: ocid1.image.oc1.af-johannesburg-1.aaaaaaaas7snuubnw6b7mi7d3sbmt7vr7i3jaireh4pvdcjzmhrjsw3zucsq
       IMG_X86: ocid1.image.oc1.af-johannesburg-1.aaaaaaaailnnvbmhswjdq7yck73sapxwandft6ambbdgfpcxs6wwcoccyfqa
-      VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+      VM_SSH_KEY: ${{ vars.VM_SSH_KEY }}
       # Public half of VM_SSH_KEY — baked into the instance at launch.
       VM_SSH_PUB: ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDCQqWmMhSMzHvreZf4eLEMC3jDSs4QQ7tpDm3MPg1JxiC1cDjMxX8iPmN3NBxk9Uz9UAEQbbdoDX06sBayD4Ab8r4rfWEOb2DCD8flFgLZ5TwntEAqdZfdJuO45LuJr/RZv/ieEtB9T43RxqMOFWbubG7GRYSbDy9iod3vqes2+nfuIoWeJ05DOlQAi3YBdT+lLFocItIZya+jVrVXvTosZGPvbVSvyHmR/r4lpBfplzQc9lOY2+j58gKkBL371S/C2z9RE5Nj0B8UlUEGS5b3D3tziNkZDwxqWTsW0JLZcHhwDVdSSgAeYybsCyJ6eA+GQ5M8jg+8Bl4PpHTjghlx
-      WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+      WORKER_SECRET: ${{ vars.WORKER_SECRET }}
 
     steps:
       - name: Checkout repo
@@ -145,7 +145,7 @@ jobs:
       - name: Check worker health (skip if already deployed)
         id: health
         env:
-          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          SSH_KEY: ${{ vars.VM_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh && echo "$SSH_KEY" > ~/.ssh/vm_key && chmod 600 ~/.ssh/vm_key
           IP="${{ steps.ip.outputs.public_ip }}"
@@ -164,7 +164,7 @@ jobs:
       - name: Deploy worker
         if: steps.health.outputs.healthy == 'false'
         env:
-          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          SSH_KEY: ${{ vars.VM_SSH_KEY }}
         run: |
           IP="${{ steps.ip.outputs.public_ip }}"
           SSH="ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/vm_key ubuntu@$IP"
