@@ -16,7 +16,6 @@ jobs:
   ensure-worker:
     runs-on: ubuntu-latest
     env:
-      COMPARTMENT: ${{ vars.OCI_TENANCY_OCID }}
       AD: ggLU:AF-JOHANNESBURG-1-AD-1
       SUBNET: ocid1.subnet.oc1.af-johannesburg-1.aaaaaaaahzlqruexqbatiisq54c4iiyrquke5vjc6byvd4acqw2w3wdhit2q
       INSTANCE_NAME: yt-worker
@@ -46,6 +45,7 @@ jobs:
           OCI_FP=$(printf '%s' "${{ vars.OCI_FINGERPRINT }}" | grep -oE '([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}' | head -1)
           echo "user=$OCI_USER"; echo "tenancy=$OCI_TENANCY"; echo "fingerprint=$OCI_FP"
           [ -n "$OCI_USER" ] && [ -n "$OCI_TENANCY" ] && [ -n "$OCI_FP" ] || { echo "Failed to parse OCI vars"; exit 1; }
+          echo "COMPARTMENT=$OCI_TENANCY" >> "$GITHUB_ENV"
 
           # Key: keep only lines between BEGIN/END PRIVATE KEY markers
           printf '%s' "${{ vars.OCI_PRIVATE_KEY }}" | sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' > ~/.oci/oci_api_key.pem
