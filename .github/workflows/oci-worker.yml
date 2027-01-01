@@ -88,6 +88,7 @@ jobs:
           EOF
 
       - name: Launch instance (A1.Flex, fallback E2.1.Micro)
+        id: launch
         if: steps.find.outputs.action == 'launch'
         run: |
           echo "Attempting A1.Flex (ARM)..."
@@ -102,12 +103,13 @@ jobs:
             --display-name "$INSTANCE_NAME" \
             --ssh-authorized-keys-file <(echo "$VM_SSH_PUB") \
             --output json > launched.json 2>launch.err; then
+            echo "launched=true" >> "$GITHUB_OUTPUT"
             cat launched.json
             exit 0
           fi
           echo "A1.Flex failed: $(grep -o '"message": *"[^"]*"' launch.err | head -1)"
           echo "Attempting E2.1.Micro (x86)..."
-          oci compute instance launch \
+          if oci compute instance launch \
             --compartment-id "$COMPARTMENT" \
             --availability-domain "$AD" \
             --shape "VM.Standard.E2.1.Micro" \
@@ -116,7 +118,15 @@ jobs:
             --assign-public-ip true \
             --display-name "$INSTANCE_NAME" \
             --ssh-authorized-keys-file <(echo "$VM_SSH_PUB") \
-            --output json > launched.json
+            --output json > launched.json 2>launch.err; then
+            echo "launched=true" >> "$GITHUB_OUTPUT"
+            cat launched.json
+          else
+            echo "launched=false" >> "$GITHUB_OUTPUT"
+            echo "### No capacity" >> "$GITHUB_STEP_SUMMARY"
+            echo "Both shapes out of capacity — will retry next scheduled run." >> "$GITHUB_STEP_SUMMARY"
+            grep -o '"message": *"[^"]*"' launch.err | head -1
+          fi
 
       - name: Start instance if STOPPED
         if: steps.find.outputs.action == 'stopped'
@@ -128,6 +138,7 @@ jobs:
 
       - name: Resolve instance ID + public IP
         id: ip
+        if: steps.find.outputs.action != 'launch' || steps.launch.outputs.launched == 'true'
         run: |
           # If we just launched, get ID from launched.json; else reuse found ID
           if [ -f launched.json ]; then
@@ -158,6 +169,7 @@ jobs:
 
       - name: Check worker health (skip if already deployed)
         id: health
+        if: steps.ip.outputs.public_ip != ''
         env:
           SSH_KEY: ${{ vars.VM_SSH_KEY }}
         run: |
