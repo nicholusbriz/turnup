@@ -70,7 +70,8 @@ jobs:
           oci compute instance list \
             --compartment-id "$COMPARTMENT" \
             --display-name "$INSTANCE_NAME" \
-            --output json > instances.json
+            --output json > raw.json || { cat raw.json; exit 1; }
+          sed -n '/^{/,$p' raw.json > instances.json
           python3 - <<'EOF'
           import json, os
           data = json.load(open("instances.json")).get("data", [])
@@ -135,7 +136,7 @@ jobs:
 
           # Wait until RUNNING (max ~10 min)
           for i in $(seq 1 60); do
-            STATE=$(oci compute instance get --instance-id "$IID" --query 'data."lifecycle-state"' --raw-output)
+            STATE=$(oci compute instance get --instance-id "$IID" --query 'data."lifecycle-state"' --raw-output 2>/dev/null | tail -n 1)
             echo "state=$STATE"
             [ "$STATE" = "RUNNING" ] && break
             [ "$STATE" = "TERMINATED" ] && { echo "instance terminated"; exit 1; }
@@ -144,9 +145,9 @@ jobs:
           [ "$STATE" = "RUNNING" ] || { echo "timed out waiting for RUNNING"; exit 1; }
 
           # Resolve public IP via VNIC attachment
-          ATT=$(oci compute instance list-vnic-attachments --compartment-id "$COMPARTMENT" --instance-id "$IID" --query 'data[0].id' --raw-output)
-          VNIC=$(oci network vnic-attachment get --vnic-attachment-id "$ATT" --query 'data."vnic-id"' --raw-output)
-          PUBIP=$(oci network vnic get --vnic-id "$VNIC" --query 'data."public-ip"' --raw-output)
+          ATT=$(oci compute instance list-vnic-attachments --compartment-id "$COMPARTMENT" --instance-id "$IID" --query 'data[0].id' --raw-output 2>/dev/null | tail -n 1)
+          VNIC=$(oci network vnic-attachment get --vnic-attachment-id "$ATT" --query 'data."vnic-id"' --raw-output 2>/dev/null | tail -n 1)
+          PUBIP=$(oci network vnic get --vnic-id "$VNIC" --query 'data."public-ip"' --raw-output 2>/dev/null | tail -n 1)
           echo "public_ip=$PUBIP" >> "$GITHUB_OUTPUT"
           echo "Public IP: $PUBIP"
 
