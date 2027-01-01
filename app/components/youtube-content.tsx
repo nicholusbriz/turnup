@@ -282,16 +282,16 @@ export default function YoutubeContent() {
                     </span>
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
+                    <p className="text-sm font-medium leading-snug text-foreground break-words">
                       {video.title}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground break-words">
                       {video.author}
                       {formatDuration(video.durationSec) &&
                         ` · ${formatDuration(video.durationSec)}`}
                     </p>
                     {errors[video.videoId] && (
-                      <p className="mt-0.5 truncate text-xs text-red-400">
+                      <p className="mt-0.5 text-xs leading-snug text-red-400 break-words">
                         {errors[video.videoId]}
                       </p>
                     )}
