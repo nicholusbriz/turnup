@@ -1,0 +1,86 @@
+{
+  "data": [
+    {
+      "agent-features": null,
+      "base-image-id": null,
+      "billable-size-in-gbs": 3,
+      "compartment-id": null,
+      "create-image-allowed": true,
+      "defined-tags": {},
+      "display-name": "Canonical-Ubuntu-24.04-aarch64-2026.11.05-0",
+      "freeform-tags": {},
+      "id": "ocid1.image.oc1.af-johannesburg-1.aaaaaaaas7snuubnw6b7mi7d3sbmt7vr7i3jaireh4pvdcjzmhrjsw3zucsq",
+      "launch-mode": "NATIVE",
+      "launch-options": {
+        "boot-volume-type": "PARAVIRTUALIZED",
+        "firmware": "UEFI_64",
+        "is-consistent-volume-naming-enabled": true,
+        "is-encryption-in-transit-enabled": null,
+        "is-pv-encryption-in-transit-enabled": true,
+        "network-type": "PARAVIRTUALIZED",
+        "remote-data-volume-type": "PARAVIRTUALIZED"
+      },
+      "lifecycle-state": "AVAILABLE",
+      "listing-type": null,
+      "operating-system": "Canonical Ubuntu",
+      "operating-system-version": "24.04",
+      "size-in-mbs": 47694,
+      "time-created": "2026-11-12T15:47:43.519000+00:00"
+    },
+    {
+      "agent-features": null,
+      "base-image-id": null,
+      "billable-size-in-gbs": 3,
+      "compartment-id": null,
+      "create-image-allowed": true,
+      "defined-tags": {},
+      "display-name": "Canonical-Ubuntu-24.04-aarch64-2026.10.27-0",
+      "freeform-tags": {},
+      "id": "ocid1.image.oc1.af-johannesburg-1.aaaaaaaalnoih4v44jdmk3do326tqmbr73a5r4vo5sfrinvluziu2nt5larq",
+      "launch-mode": "NATIVE",
+      "launch-options": {
+        "boot-volume-type": "PARAVIRTUALIZED",
+        "firmware": "UEFI_64",
+        "is-consistent-volume-naming-enabled": true,
+        "is-encryption-in-transit-enabled": null,
+        "is-pv-encryption-in-transit-enabled": true,
+        "network-type": "PARAVIRTUALIZED",
+        "remote-data-volume-type": "PARAVIRTUALIZED"
+      },
+      "lifecycle-state": "AVAILABLE",
+      "listing-type": null,
+      "operating-system": "Canonical Ubuntu",
+      "operating-system-version": "24.04",
+      "size-in-mbs": 47694,
+      "time-created": "2026-10-28T00:21:49.405000+00:00"
+    },
+    {
+      "agent-features": null,
+      "base-image-id": null,
+      "billable-size-in-gbs": 3,
+      "compartment-id": null,
+      "create-image-allowed": true,
+      "defined-tags": {},
+      "display-name": "Canonical-Ubuntu-24.04-aarch64-2026.09.18-0",
+      "freeform-tags": {},
+      "id": "ocid1.image.oc1.af-johannesburg-1.aaaaaaaajuezopthnotjmbmvpsii43e7hoxielm74waloedyh6i4qvfiym2a",
+      "launch-mode": "NATIVE",
+      "launch-options": {
+        "boot-volume-type": "PARAVIRTUALIZED",
+        "firmware": "UEFI_64",
+        "is-consistent-volume-naming-enabled": true,
+        "is-encryption-in-transit-enabled": null,
+        "is-pv-encryption-in-transit-enabled": true,
+        "network-type": "PARAVIRTUALIZED",
+        "remote-data-volume-type": "PARAVIRTUALIZED"
+      },
+      "lifecycle-state": "AVAILABLE",
+      "listing-type": null,
+      "operating-system": "Canonical Ubuntu",
+      "operating-system-version": "24.04",
+      "size-in-mbs": 47694,
+      "time-created": "2026-09-21T20:29:13.020000+00:00"
+    }
+  ],
+  "opc-next-page": "AFVG4LJRAAAAAAAAAAAA6UCUIZIEGTCJL5HFGU2CKBBUS"
+}

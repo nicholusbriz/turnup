@@ -9,7 +9,16 @@ const PlaylistSchema = new Schema(
       trim: true,
       set: titleCase,
     },
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", index: true },
     trackIds: [{ type: Schema.Types.ObjectId, ref: "Track" }],
+    trackParents: {
+      type: Map,
+      of: { type: Schema.Types.ObjectId, ref: "Track" },
+      default: {},
+    },
+    autoSort: { type: Boolean, default: false },
+    bpmMin: { type: Number, min: 1, max: 400 },
+    bpmMax: { type: Number, min: 1, max: 400 },
   },
   { timestamps: true }
 );

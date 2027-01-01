@@ -3,6 +3,7 @@ import { connectDB } from "@/lib/mongodb";
 import { Track } from "@/lib/models/track";
 import { deleteBlob } from "@/lib/azure";
 import { titleCase, upperCase, normalizeBpm } from "@/lib/format";
+import { getSessionUser } from "@/lib/auth";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -10,6 +11,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     await connectDB();
     const { id } = await params;
+    const existing = await Track.findById(id).select("blobName").lean();
     const text = await req.text();
     const body = text ? JSON.parse(text) : {};
 
@@ -24,6 +26,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (body.mimeType !== undefined) update.mimeType = body.mimeType;
     if (body.fileSize) update.fileSize = Number(body.fileSize);
     if (body.duration) update.duration = Number(body.duration);
+    if (typeof body.featured === "boolean") {
+      const session = await getSessionUser();
+      if (session?.role !== "super-admin") {
+        return NextResponse.json(
+          { error: "Only admins can feature tracks" },
+          { status: 403 }
+        );
+      }
+      update.featured = body.featured;
+      update.featuredAt = body.featured ? new Date() : null;
+    }
 
     const track = await Track.findByIdAndUpdate(id, update, {
       returnDocument: "after",
@@ -31,6 +44,19 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     if (!track) {
       return NextResponse.json({ error: "Track not found" }, { status: 404 });
+    }
+
+    // Audio was replaced — remove the old blob so it isn't orphaned storage.
+    if (
+      update.blobName &&
+      existing?.blobName &&
+      existing.blobName !== update.blobName
+    ) {
+      try {
+        await deleteBlob(existing.blobName);
+      } catch (err) {
+        console.error("Old blob delete failed:", err);
+      }
     }
 
     return NextResponse.json({ track });

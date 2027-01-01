@@ -42,7 +42,7 @@ export default function HeaderPlayer() {
           </div>
         ) : (
           <span className="block truncate text-xs text-muted-foreground/60 font-medium">
-            Atbriz DJ
+            Atbriz
           </span>
         )}
       </div>

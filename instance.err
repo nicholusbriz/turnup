@@ -1,0 +1,14 @@
+ServiceError:
+{
+    "client_version": "Oracle-PythonSDK/2.195.1, Oracle-PythonCLI/3.99.1",
+    "code": "InternalError",
+    "logging_tips": "Please run the OCI CLI command using --debug flag to find more debug information.",
+    "message": "Out of host capacity.",
+    "opc-request-id": "517CA59678CD4929B06C4BEC9F872270/0BD93AD7ECDA3B383B25386B4A4E42E9/1131EC9882AF0A4C048FEEBD2DB4C657",
+    "operation_name": "launch_instance",
+    "request_endpoint": "POST https://iaas.af-johannesburg-1.oraclecloud.com/20160918/instances",
+    "status": 500,
+    "target_service": "compute",
+    "timestamp": "2027-01-01T22:14:21.556703+00:00",
+    "troubleshooting_tips": "See [https://docs.oracle.com/iaas/Content/API/References/apierrors.htm] for more information about resolving this error. If you are unable to resolve this issue, run this CLI command with --debug option and contact Oracle support and provide them the full error message."
+}

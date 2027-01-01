@@ -1,7 +1,7 @@
 {
-  "name": "Atbriz DJ",
+  "name": "Atbriz",
   "short_name": "Atbriz",
-  "description": "Atbriz FOMO Vibes — music, curated. Vibes, delivered.",
+  "description": "Atbriz — music, curated.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#09090b",

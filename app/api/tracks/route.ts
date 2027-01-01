@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Track } from "@/lib/models/track";
+import { User } from "@/lib/models/user";
+import { getSessionUser } from "@/lib/auth";
 import { getReadSasUrl } from "@/lib/azure";
 import { titleCase, upperCase, normalizeBpm } from "@/lib/format";
 
@@ -34,9 +36,20 @@ export async function POST(req: NextRequest) {
     await connectDB();
     const body = await req.json();
 
+    // Attribute the upload to the logged-in artist; default the artist name
+    // to their profile name when they didn't type one.
+    const session = await getSessionUser();
+    let uploader: { _id: unknown; djName?: string } | null = null;
+    if (session) {
+      uploader = await User.findById(session.id).select("djName").lean();
+    }
+    const artist =
+      (body.artist ? titleCase(String(body.artist)) : "") ||
+      (uploader?.djName ? titleCase(String(uploader.djName)) : "");
+
     const track = await Track.create({
       title: body.title ? titleCase(String(body.title)) : body.title,
-      artist: body.artist ? titleCase(String(body.artist)) : body.artist,
+      artist: artist || undefined,
       bpm: body.bpm ? normalizeBpm(Number(body.bpm)) : undefined,
       key: body.key ? upperCase(String(body.key)) : body.key,
       duration: body.duration ? Number(body.duration) : undefined,
@@ -45,6 +58,7 @@ export async function POST(req: NextRequest) {
       fileSize: body.fileSize ? Number(body.fileSize) : undefined,
       blobName: body.blobName,
       blobUrl: body.blobUrl,
+      uploaderId: uploader ? uploader._id : undefined,
     });
 
     return NextResponse.json({ track }, { status: 201 });
