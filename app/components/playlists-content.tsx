@@ -12,6 +12,7 @@ import {
   fetchAndSaveDownload,
   fetchBlob,
   getPlaylistDownloadAll,
+  getPlaylistDownloadStatus,
   saveZip,
 } from "@/lib/download-client";
 import DownloadLimitDialog from "./download-limit-dialog";
@@ -111,6 +112,11 @@ export default function PlaylistsContent({
   const [limitMsg, setLimitMsg] = useState<string | null>(null);
   const [linkSelectionMessage, setLinkSelectionMessage] = useState("");
   const [zipBusy, setZipBusy] = useState(false);
+  const [zipPrompt, setZipPrompt] = useState<{
+    total: number;
+    downloaded: number;
+    newCount: number;
+  } | null>(null);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [zipProgress, setZipProgress] = useState("");
   const [zipTotal, setZipTotal] = useState(0);
@@ -467,6 +473,7 @@ export default function PlaylistsContent({
       if (selectedId && ids.length === (tracks?.length ?? 0) && ids.length > 1) {
         const { downloads } = await getPlaylistDownloadAll(selectedId);
         setSelDl({ done: 0, total: downloads.length });
+        let failed = 0;
         for (const d of downloads) {
           try {
             await fetchAndSaveDownload(
@@ -475,10 +482,13 @@ export default function PlaylistsContent({
               d.fileName || `${d.title || d.id}.mp3`
             );
           } catch {
-            // fetchAndSaveDownload already refunded this track's quota log
+            failed++; // fetchAndSaveDownload already refunded this track's quota log
           }
           setSelDl((p) => (p ? { ...p, done: p.done + 1 } : p));
           await new Promise((r) => setTimeout(r, 300));
+        }
+        if (failed > 0) {
+          showNotice(`${failed} of ${downloads.length} downloads failed — try again.`);
         }
       } else {
         const todo = ids
@@ -540,12 +550,31 @@ export default function PlaylistsContent({
 
   const downloadZip = async () => {
     if (!selectedId || !tracks?.length || zipBusy) return;
+    setError("");
+    try {
+      const status = await getPlaylistDownloadStatus(selectedId);
+      if (status.downloaded > 0) {
+        setZipPrompt(status);
+        return;
+      }
+      await runZipDownload(false);
+    } catch (err) {
+      handleDownloadError(err);
+    }
+  };
+
+  const runZipDownload = async (onlyNew: boolean) => {
+    if (!selectedId || !tracks?.length || zipBusy) return;
     setZipBusy(true);
     setError("");
     try {
-      const { downloads } = await getPlaylistDownloadAll(selectedId);
-      setZipTotal(downloads.length);
+      const { downloads } = await getPlaylistDownloadAll(selectedId, onlyNew);
+      if (downloads.length === 0) {
+        showNotice("All tracks in this playlist were already downloaded.");
+        return;
+      }
       const entries: { name: string; blob: Blob }[] = [];
+      let failed = 0;
       const usedNames = new Set<string>();
       const named = downloads.map((d) => {
         let base = d.fileName || `${d.title || d.id}.mp3`;
@@ -558,6 +587,8 @@ export default function PlaylistsContent({
         usedNames.add(base);
         return { d, base };
       });
+      setZipTotal(named.length);
+      setZipProgress(`0/${named.length}`);
       // Fetch in parallel batches — files come straight from Azure, so the
       // browser can pull several at once without burdening this server.
       const CONCURRENCY = 4;
@@ -569,12 +600,13 @@ export default function PlaylistsContent({
               const blob = await fetchBlob(d.url, d.id);
               return { name: base, blob };
             } catch {
-              return null; // fetchBlob already refunded this track's quota log
+              failed++; // fetchBlob already refunded this track's quota log
+              return null;
             }
           })
         );
         for (const r of results) if (r) entries.push(r);
-        setZipProgress(`${Math.min(i + CONCURRENCY, named.length)}/${named.length}`);
+        setZipProgress(`${entries.length}/${named.length}`);
       }
       if (entries.length === 0) {
         throw new Error("No tracks could be downloaded.");
@@ -586,7 +618,10 @@ export default function PlaylistsContent({
           : "";
       const zipName = `${(pl?.name ?? "Playlist").replace(/[\\/:*?"<>|]/g, "")}${range}.zip`;
       await saveZip(entries, zipName);
-      showNotice(`Downloaded ${entries.length} track${entries.length !== 1 ? "s" : ""} as ZIP.`);
+      showNotice(
+        `Downloaded ${entries.length} of ${named.length} track${named.length !== 1 ? "s" : ""} as ZIP` +
+          (failed ? ` — ${failed} failed, try again.` : ".")
+      );
     } catch (err) {
       handleDownloadError(err);
     } finally {
@@ -790,6 +825,49 @@ export default function PlaylistsContent({
           </button>
           <button onClick={deletePlaylist} className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90">
             Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const zipDialog = zipPrompt && (
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl">
+        <h2 className="text-base font-semibold">Download playlist?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">
+            {zipPrompt.downloaded} of {zipPrompt.total}
+          </span>{" "}
+          tracks were already downloaded.
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          <button
+            onClick={() => {
+              const onlyNew = zipPrompt.newCount;
+              setZipPrompt(null);
+              if (onlyNew > 0) void runZipDownload(true);
+              else showNotice("All tracks in this playlist were already downloaded.");
+            }}
+            disabled={zipPrompt.newCount === 0}
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            New tracks only ({zipPrompt.newCount})
+          </button>
+          <button
+            onClick={() => {
+              setZipPrompt(null);
+              void runZipDownload(false);
+            }}
+            className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            Fresh download (all {zipPrompt.total})
+          </button>
+          <button
+            onClick={() => setZipPrompt(null)}
+            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Cancel
           </button>
         </div>
       </div>
@@ -1509,6 +1587,7 @@ export default function PlaylistsContent({
       )}
 
       {confirmDialog}
+      {zipDialog}
 
       {/* Download notice toast */}
       {notice && (

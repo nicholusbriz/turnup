@@ -7,6 +7,7 @@ import { parseFileName } from "@/lib/filename-parse";
 import { matchesTrackSearch } from "@/lib/track-search";
 import { getBpmColorClass } from "@/lib/format";
 import { usePlayer } from "./player-context";
+import { uploadAudioFileToAzure } from "@/lib/azure-upload";
 
 type Status = "idle" | "uploading" | "saving" | "done" | "error";
 
@@ -186,57 +187,25 @@ export default function UploadContent({
     setStatus("uploading");
     setMessage("Preparing upload...");
     setUploadProgress(0);
-    const sasRes = await fetch("/api/upload-sas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fileName: audioFile.name,
+
+    setMessage("Uploading to Azure...");
+    setUploadProgress(0);
+    const result = await uploadAudioFileToAzure(
+      audioFile,
+      {
         bpm: form.bpm ? Number(form.bpm) : undefined,
         key: form.key,
         title: form.title,
         artist: form.artist,
-      }),
-    });
-    if (!sasRes.ok) throw new Error("Failed to get upload URL");
-    const { uploadUrl, blobName, displayName } = await sasRes.json();
+      },
+      setUploadProgress
+    );
 
-    setMessage("Uploading to Azure...");
-    setUploadProgress(0);
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT", uploadUrl);
-      xhr.setRequestHeader("x-ms-blob-type", "BlockBlob");
-
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) {
-          const percent = Math.round((e.loaded / e.total) * 100);
-          setUploadProgress(percent);
-        }
-      };
-
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
-          const detail = (xhr.responseText || "").slice(0, 300);
-          reject(
-            new Error(
-              `Azure upload failed (HTTP ${xhr.status})${detail ? `: ${detail}` : ""}`
-            )
-          );
-        }
-      };
-
-      xhr.onerror = () =>
-        reject(
-          new Error(
-            "Azure upload failed — network/CORS error. Check the file isn't too large and try again."
-          )
-        );
-      xhr.send(audioFile);
-    });
-
-    return { uploadUrl, blobName, displayName };
+    return {
+      uploadUrl: result.uploadUrl,
+      blobName: result.blobName,
+      displayName: result.displayName,
+    };
   };
 
   const handleSubmit = async () => {

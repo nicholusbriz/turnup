@@ -9,6 +9,7 @@ import PlaylistsContent from "./playlists-content";
 import AccountContent from "./account-content";
 import UsersContent from "./users-content";
 import DownloadsContent from "./downloads-content";
+import YoutubeContent from "./youtube-content";
 import NotesContent from "./notes-content";
 import ArtistView from "./artist-view";
 import PlayerBar from "./player-bar";
@@ -16,6 +17,17 @@ import QueryProvider from "./query-provider";
 import type { UploadPrefill } from "./upload-content";
 
 const tabs = [
+  {
+    id: "youtube",
+    label: "Download",
+    icon: (
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="7 10 12 15 17 10" />
+        <line x1="12" y1="15" x2="12" y2="3" />
+      </svg>
+    ),
+  },
   {
     id: "playlists",
     label: "Playlists",
@@ -122,7 +134,7 @@ const applyTheme = (theme: Theme) => {
 };
 
 export default function SiteShell() {
-  const [active, setActive] = useState<TabId>("playlists");
+  const [active, setActive] = useState<TabId>("youtube");
   const [prefill, setPrefill] = useState<UploadPrefill | null>(null);
   const [prefillVersion, setPrefillVersion] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
@@ -194,7 +206,7 @@ export default function SiteShell() {
   ];
 
   const showSearch =
-    active !== "account" && active !== "users" && active !== "downloads" && active !== "notes";
+    active !== "account" && active !== "users" && active !== "downloads" && active !== "notes" && active !== "youtube";
 
   const renderSearchField = (inputId: string) => (
     <div className="mx-auto flex w-full max-w-xl min-w-0 cursor-text items-center gap-2 rounded-full bg-primary/10 px-3 py-1.5 ring-1 ring-primary/25 transition-colors focus-within:bg-primary/15 sm:px-4">
@@ -449,6 +461,9 @@ export default function SiteShell() {
                 </div>
               )}
               {!artistId && (<>
+              <div className={`absolute inset-0 ${active === "youtube" ? "block" : "hidden"}`}>
+                <YoutubeContent />
+              </div>
               <div className={`absolute inset-0 ${active === "home" ? "block" : "hidden"}`}>
                 <HomeContent
                   searchQuery={searchQuery}

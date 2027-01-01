@@ -41,12 +41,35 @@ export type BulkDownloadItem = {
   title?: string;
 };
 
+export type PlaylistDownloadStatus = {
+  total: number;
+  downloaded: number;
+  newCount: number;
+};
+
+/** How many playlist tracks this actor has already downloaded. */
+export async function getPlaylistDownloadStatus(
+  playlistId: string
+): Promise<PlaylistDownloadStatus> {
+  const r = await fetch(`/api/playlists/${playlistId}/download-all`);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    throw new DownloadApiError(body.error || "Download failed", {
+      reason: body.reason,
+    });
+  }
+  return body as PlaylistDownloadStatus;
+}
+
 /** Bulk-download an entire playlist (requires verified account). */
 export async function getPlaylistDownloadAll(
-  playlistId: string
+  playlistId: string,
+  onlyNew = false
 ): Promise<{ downloads: BulkDownloadItem[] }> {
   const r = await fetch(`/api/playlists/${playlistId}/download-all`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ onlyNew }),
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -59,16 +82,23 @@ export async function getPlaylistDownloadAll(
   return body as { downloads: BulkDownloadItem[] };
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** Fetch an issued download URL as a Blob; refunds quota on failure. */
 export async function fetchBlob(url: string, trackId: string): Promise<Blob> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("File fetch failed");
-    return await res.blob();
-  } catch (err) {
-    void refundDownload(trackId);
-    throw err;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`File fetch failed (HTTP ${res.status})`);
+      return await res.blob();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) await sleep(500 * (attempt + 1));
+    }
   }
+  void refundDownload(trackId);
+  throw lastErr;
 }
 
 /** Bundle entries into a ZIP and trigger a browser download. */
@@ -125,18 +155,24 @@ export async function fetchAndSaveDownload(
   trackId: string,
   fallbackName: string
 ): Promise<void> {
-  try {
-    const res = await fetch(info.url);
-    if (!res.ok) throw new Error("File fetch failed");
-    const blob = await res.blob();
-    const objUrl = URL.createObjectURL(blob);
-    saveRemoteFile(objUrl, info.fileName || fallbackName);
-    setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
-    window.dispatchEvent(new CustomEvent("atbriz:downloads-changed"));
-  } catch (err) {
-    void refundDownload(trackId);
-    throw err;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(info.url);
+      if (!res.ok) throw new Error(`File fetch failed (HTTP ${res.status})`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      saveRemoteFile(objUrl, info.fileName || fallbackName);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+      window.dispatchEvent(new CustomEvent("atbriz:downloads-changed"));
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) await sleep(500 * (attempt + 1));
+    }
   }
+  void refundDownload(trackId);
+  throw lastErr;
 }
 
 /** Trigger a browser download for an already-fetched blob URL. */
