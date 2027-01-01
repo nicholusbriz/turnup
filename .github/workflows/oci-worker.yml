@@ -136,11 +136,13 @@ jobs:
             IID="${{ steps.find.outputs.instance_id }}"
           fi
           echo "instance_id=$IID" >> "$GITHUB_OUTPUT"
+          echo "IID=$IID"
 
           # Wait until RUNNING (max ~10 min)
           for i in $(seq 1 60); do
-            STATE=$(oci compute instance get --instance-id "$IID" --query 'data."lifecycle-state"' --raw-output 2>/dev/null | tail -n 1)
+            STATE=$(oci compute instance get --instance-id "$IID" --query 'data."lifecycle-state"' --raw-output | tail -n 1)
             echo "state=$STATE"
+            [ -z "$STATE" ] && [ $i -eq 1 ] && oci compute instance get --instance-id "$IID" --query 'data."lifecycle-state"' --output json | head -20
             [ "$STATE" = "RUNNING" ] && break
             [ "$STATE" = "TERMINATED" ] && { echo "instance terminated"; exit 1; }
             sleep 10
