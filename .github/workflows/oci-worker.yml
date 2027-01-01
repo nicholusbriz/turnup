@@ -73,6 +73,8 @@ jobs:
             --display-name "$INSTANCE_NAME" \
             --output json > raw.json || { cat raw.json; exit 1; }
           sed -n '/^{/,$p' raw.json > instances.json
+          # OCI CLI prints nothing at all when the result list is empty
+          [ -s instances.json ] || echo '{"data": []}' > instances.json
           python3 - <<'EOF'
           import json, os
           data = json.load(open("instances.json")).get("data", [])
