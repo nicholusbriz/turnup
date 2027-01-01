@@ -49,7 +49,10 @@ jobs:
 
           # Key: keep only lines between BEGIN/END PRIVATE KEY markers
           printf '%s' "${{ vars.OCI_PRIVATE_KEY }}" | sed -n '/BEGIN.*PRIVATE KEY/,/END.*PRIVATE KEY/p' > ~/.oci/oci_api_key.pem
-          chmod 600 ~/.oci/oci_api_key.pem
+          chmod 700 ~/.oci
+          chmod 600 ~/.oci/oci_api_key.pem ~/.oci/config
+          echo "OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING=True" >> "$GITHUB_ENV"
+          echo "OCI_CLI_SUPPRESS_LABEL_WARNING=True" >> "$GITHUB_ENV"
           grep -q 'BEGIN.*PRIVATE KEY' ~/.oci/oci_api_key.pem || { echo "OCI_PRIVATE_KEY var is not a PEM key"; exit 1; }
 
           cat > ~/.oci/config <<EOF
